@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from domain.commands import PlaceOrderCommand
 from domain.entities import Order
@@ -67,3 +67,37 @@ class UpstoxOrdersAdapter(BaseOrdersAdapter):
 
     def _parse_orderbook_row(self, row: dict) -> Order:
         return self._wire.to_order(row)
+
+    # ── Gap-fill: SDK methods missing from v2 ──────────────────
+
+    def get_order_list(
+        self,
+        *,
+        status: str = "ALL",
+        from_date: str | None = None,
+        to_date: str | None = None,
+    ) -> list[Any]:
+        """Fetch order list via ``GET /order/retrieve-all``."""
+        params = self._wire.to_order_list_params(status=status)
+        if from_date:
+            params["from_date"] = from_date
+        if to_date:
+            params["to_date"] = to_date
+        native = self._transport.get("/order/retrieve-all", params=params)
+        data = native.get("data", native) if isinstance(native, dict) else native
+        return data if isinstance(data, list) else []
+
+    def get_trade_history(
+        self,
+        instrument_id: Any,
+        *,
+        from_date: str,
+        to_date: str,
+    ) -> list[Any]:
+        """Fetch trade history via ``GET /order/history``."""
+        params = self._wire.to_trade_history_params(
+            instrument_id, from_date=from_date, to_date=to_date
+        )
+        native = self._transport.get("/order/history", params=params)
+        data = native.get("data", native) if isinstance(native, dict) else native
+        return data if isinstance(data, list) else []

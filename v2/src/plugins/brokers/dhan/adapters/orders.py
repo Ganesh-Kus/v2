@@ -101,3 +101,45 @@ class DhanOrdersAdapter(BaseOrdersAdapter):
     def status_kill_switch(self) -> dict[str, Any]:
         native = self._transport.get("/killswitch")
         return native if isinstance(native, dict) else {"data": native}
+
+    # ── Gap-fill: SDK methods missing from v2 ──────────────────
+
+    def modify_super_order(self, order_id: str, command: PlaceOrderCommand) -> Any:
+        """Modify a super-order leg via ``PUT /super/orders/{order_id}``."""
+        payload = self._wire.to_modify_super_order(order_id, command)
+        return self._transport.put(f"/super/orders/{order_id}", json=payload)
+
+    def get_order_list(
+        self,
+        *,
+        status: str = "ALL",
+        from_date: str | None = None,
+        to_date: str | None = None,
+        sector: str | None = None,
+    ) -> list[Any]:
+        """Fetch order list via ``GET /orders``."""
+        params: dict[str, Any] = {"status": status}
+        if from_date:
+            params["fromDate"] = from_date
+        if to_date:
+            params["toDate"] = to_date
+        if sector:
+            params["sector"] = sector
+        native = self._transport.get("/orders", params=params)
+        data = native.get("data", native) if isinstance(native, dict) else native
+        return data if isinstance(data, list) else []
+
+    def get_trade_history(
+        self,
+        instrument_id: Any,
+        *,
+        from_date: str,
+        to_date: str,
+    ) -> list[Any]:
+        """Fetch trade history via ``GET /trades``."""
+        params = self._wire.to_trade_history_params(
+            instrument_id, from_date=from_date, to_date=to_date
+        )
+        native = self._transport.get("/trades", params=params)
+        data = native.get("data", native) if isinstance(native, dict) else native
+        return data if isinstance(data, list) else []

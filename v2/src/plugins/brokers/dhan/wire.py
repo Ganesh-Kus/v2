@@ -385,3 +385,73 @@ class DhanWire:
         if body.get("correlation_id"):
             payload["correlationId"] = str(body["correlation_id"])
         return payload
+
+    def to_modify_super_order(self, order_id: str, body: Mapping[str, Any]) -> dict[str, Any]:
+        """Build Dhan ``/super/orders/{order_id}`` PUT payload.
+
+        Required keys: instrument_id, transaction_type, quantity, price,
+        target_price, stop_loss_price. Optional: order_type, product_type,
+        trailing_jump, correlation_id.
+        """
+        instrument_id = body["instrument_id"]
+        if not isinstance(instrument_id, InstrumentId):
+            raise TypeError("to_modify_super_order requires instrument_id: InstrumentId")
+        payload: dict[str, Any] = {
+            "dhanClientId": self.client_id,
+            "superOrderId": order_id,
+            "exchangeSegment": self.get_segment(instrument_id),
+            "securityId": self.security_id(instrument_id),
+            "transactionType": str(body["transaction_type"]).upper(),
+            "orderType": str(body.get("order_type", "LIMIT")).upper(),
+            "productType": str(body.get("product_type", "INTRADAY")).upper(),
+            "validity": "DAY",
+            "quantity": int(body["quantity"]),
+            "price": float(body["price"]),
+            "targetPrice": float(body["target_price"]),
+            "stopLossPrice": float(body["stop_loss_price"]),
+            "trailingJump": float(body.get("trailing_jump", 0)),
+        }
+        if body.get("correlation_id"):
+            payload["correlationId"] = str(body["correlation_id"])
+        return payload
+
+    def to_cancel_super_order(self, order_id: str, leg_name: str = "ENTRY") -> dict[str, Any]:
+        """Build query params for Dhan super-order cancel (DELETE /super/orders/{id}/{leg})."""
+        return {
+            "dhanClientId": self.client_id,
+            "superOrderId": order_id,
+            "legName": leg_name,
+        }
+
+    def to_order_list_params(
+        self,
+        *,
+        status: str = "ALL",
+        from_date: str | None = None,
+        to_date: str | None = None,
+        sector: str | None = None,
+    ) -> dict[str, Any]:
+        """Build query params for Dhan order-list GET /orders."""
+        params: dict[str, Any] = {"status": status}
+        if from_date:
+            params["fromDate"] = from_date
+        if to_date:
+            params["toDate"] = to_date
+        if sector:
+            params["sector"] = sector
+        return params
+
+    def to_trade_history_params(
+        self,
+        instrument_id: InstrumentId,
+        *,
+        from_date: str,
+        to_date: str,
+    ) -> dict[str, Any]:
+        """Build query params for Dhan trade-history GET /trades."""
+        return {
+            "securityId": int(self.security_id(instrument_id)),
+            "exchangeSegment": self.get_segment(instrument_id),
+            "fromDate": from_date,
+            "toDate": to_date,
+        }

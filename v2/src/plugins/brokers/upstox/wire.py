@@ -309,3 +309,86 @@ class UpstoxWire:
             margin=Money(amount=Decimal("0"), currency="INR"),
             equity=cash,
         )
+
+    def to_order_list_params(
+        self,
+        *,
+        status: str = "ALL",
+        instrument_id: InstrumentId | None = None,
+        from_date: str | None = None,
+        to_date: str | None = None,
+    ) -> dict[str, Any]:
+        """Build query params for Upstox order-list GET /order/retrieve-all."""
+        params: dict[str, Any] = {"status": status}
+        if instrument_id is not None:
+            params["tradingsymbol"] = self.instrument_key(instrument_id)
+        if from_date:
+            params["from_date"] = from_date
+        if to_date:
+            params["to_date"] = to_date
+        return params
+
+    def to_trade_history_params(
+        self,
+        instrument_id: InstrumentId,
+        *,
+        from_date: str,
+        to_date: str,
+    ) -> dict[str, Any]:
+        """Build query params for Upstox trade-history GET /order/history."""
+        return {
+            "tradingsymbol": self.instrument_key(instrument_id),
+            "from_date": from_date,
+            "to_date": to_date,
+        }
+
+    def to_ledger_params(
+        self,
+        *,
+        from_date: str,
+        to_date: str,
+    ) -> dict[str, Any]:
+        """Build query params for Upstox ledger GET /ledger."""
+        return {
+            "from_date": from_date,
+            "to_date": to_date,
+        }
+
+    def to_margin_calculator_params(
+        self,
+        instrument_id: InstrumentId,
+        *,
+        transaction_type: str,
+        quantity: int,
+        price: Decimal | None,
+        product_type: str,
+    ) -> dict[str, Any]:
+        """Build payload for Upstox margin calculator POST /margin-calculator."""
+        payload: dict[str, Any] = {
+            "instrument_token": self.instrument_key(instrument_id),
+            "transaction_type": transaction_type.upper(),
+            "quantity": quantity,
+            "price": float(price) if price is not None else 0,
+            "product": product_type,
+        }
+        return payload
+
+    def to_convert_position_params(
+        self,
+        instrument_id: InstrumentId,
+        *,
+        from_product: str,
+        to_product: str,
+        quantity: int,
+    ) -> dict[str, Any]:
+        """Build payload for Upstox convert-position POST /portfolio/convert."""
+        return {
+            "instrument_token": self.instrument_key(instrument_id),
+            "from_product": from_product.upper(),
+            "to_product": to_product.upper(),
+            "quantity": quantity,
+        }
+
+    def to_order_by_correlation_id_params(self, correlation_id: str) -> dict[str, Any]:
+        """Build query params for Upstox order lookup by correlation/tag."""
+        return {"tag": correlation_id}
