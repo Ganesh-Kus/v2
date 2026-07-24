@@ -17,7 +17,13 @@ from plugins.brokers.common.transport import BaseTransport
 from plugins.brokers.dhan.auth import DhanTokenManager
 from plugins.brokers.dhan.config import DhanConfig
 from plugins.brokers.dhan.connection import DhanConnection
-from plugins.brokers.dhan.extensions import DhanDepth20Extension, DhanDepth200Extension
+from plugins.brokers.dhan.extensions import (
+    DhanCommonExtensions,
+    DhanDepth20Extension,
+    DhanDepth200Extension,
+    DhanForeverOrderExtension,
+    DhanSuperOrderExtension,
+)
 from plugins.brokers.dhan.adapters.depth_feed import DhanDepthFeedAdapter
 
 DHAN_CAPABILITIES = BrokerCapabilities(
@@ -53,6 +59,11 @@ class DhanGateway:
             DhanDepth20Extension(_streaming=self.connection.depth_20),
             DhanDepth200Extension(_streaming=self.connection.depth_200),
         )
+        # Super-order and forever-order extensions must be registered
+        # after extensions is initialized (they need a gateway reference).
+        self.extensions.register(DhanSuperOrderExtension(self))
+        self.extensions.register(DhanForeverOrderExtension(self))
+        self.extensions.register(DhanCommonExtensions(self))
 
     def extension(self, ext_type: type) -> Any:
         """Look up a Dhan-specific capability (super orders, EDIS, ...) by type."""
