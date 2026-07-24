@@ -143,3 +143,30 @@ class DhanOrdersAdapter(BaseOrdersAdapter):
         native = self._transport.get("/trades", params=params)
         data = native.get("data", native) if isinstance(native, dict) else native
         return data if isinstance(data, list) else []
+
+    # ── eDIS ──────────────────────────────────────────
+
+    def generate_tpin(self, instrument_id: Any, txn_type: str = "BUY") -> dict[str, Any]:
+        """Generate TPIN via ``POST /tpin/generate``."""
+        payload: dict[str, Any] = {
+            "transactionType": txn_type.upper(),
+            "instrumentId": getattr(instrument_id, "value", str(instrument_id)),
+        }
+        return self._transport.post("/tpin/generate", json=payload)
+
+    def open_browser_for_tpin(self, instrument_id: Any, txn_type: str = "BUY") -> dict[str, Any]:
+        """Open browser-based TPIN flow via ``POST /tpin/generate`` with mode=BROWSER."""
+        payload: dict[str, Any] = {
+            "transactionType": txn_type.upper(),
+            "instrumentId": getattr(instrument_id, "value", str(instrument_id)),
+            "mode": "BROWSER",
+        }
+        return self._transport.post("/tpin/generate", json=payload)
+
+    def edis_inquiry(self, instrument_id: Any, txn_type: str = "BUY") -> dict[str, Any]:
+        """EDIS inquiry via ``POST /edis/inquiry``."""
+        payload: dict[str, Any] = {
+            "transactionType": txn_type.upper(),
+            "instrumentId": getattr(instrument_id, "value", str(instrument_id)),
+        }
+        return self._transport.post("/edis/inquiry", json=payload)

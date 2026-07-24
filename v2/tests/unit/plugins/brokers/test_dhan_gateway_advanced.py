@@ -21,6 +21,9 @@ def _make_gateway() -> DhanGateway:
     mock_conn.orders.get_order_list.return_value = [{"order_id": "ORD1"}]
     mock_conn.orders.get_trade_history.return_value = [{"trade_id": "T1"}]
     mock_conn.orders.get_order_by_correlation_id.return_value = {"order_id": "ORD1"}
+    mock_conn.orders.generate_tpin.return_value = {"tpin": "123456"}
+    mock_conn.orders.open_browser_for_tpin.return_value = {"url": "https:// ..."}
+    mock_conn.orders.edis_inquiry.return_value = {"status": "ok"}
     gateway.connection = mock_conn
     return gateway
 
@@ -54,3 +57,30 @@ def test_get_trade_history_delegates():
         iid, from_date="2026-07-01", to_date="2026-07-25"
     )
     assert isinstance(result, list)
+
+
+# ── eDIS ──────────────────────────────────────────────
+
+
+def test_generate_tpin_delegates():
+    iid = InstrumentId.equity("NSE", "RELIANCE")
+    gateway = _make_gateway()
+    result = gateway.generate_tpin(instrument_id=iid)
+    gateway.connection.orders.generate_tpin.assert_called_once_with(iid, "BUY")
+    assert result is not None
+
+
+def test_open_browser_for_tpin_delegates():
+    iid = InstrumentId.equity("NSE", "RELIANCE")
+    gateway = _make_gateway()
+    result = gateway.open_browser_for_tpin(instrument_id=iid)
+    gateway.connection.orders.open_browser_for_tpin.assert_called_once_with(iid, "BUY")
+    assert result is not None
+
+
+def test_edis_inquiry_delegates():
+    iid = InstrumentId.equity("NSE", "RELIANCE")
+    gateway = _make_gateway()
+    result = gateway.edis_inquiry(instrument_id=iid)
+    gateway.connection.orders.edis_inquiry.assert_called_once_with(iid, "BUY")
+    assert result is not None

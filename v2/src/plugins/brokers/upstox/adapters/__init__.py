@@ -2,6 +2,7 @@
 
 from plugins.brokers.upstox.adapters.instruments import UpstoxInstrumentAdapter
 from plugins.brokers.upstox.adapters.market_data import UpstoxMarketDataAdapter
+from plugins.brokers.upstox.adapters.options import UpstoxOptionsAdapter
 from plugins.brokers.upstox.adapters.orders import UpstoxOrdersAdapter
 from plugins.brokers.upstox.adapters.portfolio import UpstoxPortfolioAdapter
 from plugins.brokers.upstox.adapters.streaming import UpstoxStreamingAdapter
@@ -9,6 +10,7 @@ from plugins.brokers.upstox.adapters.streaming import UpstoxStreamingAdapter
 __all__ = [
     "UpstoxInstrumentAdapter",
     "UpstoxMarketDataAdapter",
+    "UpstoxOptionsAdapter",
     "UpstoxOrdersAdapter",
     "UpstoxPortfolioAdapter",
     "UpstoxStreamingAdapter",

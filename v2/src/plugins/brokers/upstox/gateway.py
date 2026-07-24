@@ -311,3 +311,14 @@ class UpstoxGateway:
 
     def status_kill_switch(self) -> dict[str, Any]:
         return self.connection.orders.status_kill_switch()
+
+    # ── eDIS ──────────────────────────────────
+
+    def generate_tpin(self, instrument_id: InstrumentId, txn_type: str = "BUY") -> dict[str, Any]:
+        return self.connection.orders.generate_tpin(instrument_id, txn_type)
+
+    def open_browser_for_tpin(self, instrument_id: InstrumentId, txn_type: str = "BUY") -> dict[str, Any]:
+        return self.connection.orders.open_browser_for_tpin(instrument_id, txn_type)
+
+    def edis_inquiry(self, instrument_id: InstrumentId, txn_type: str = "BUY") -> dict[str, Any]:
+        return self.connection.orders.edis_inquiry(instrument_id, txn_type)

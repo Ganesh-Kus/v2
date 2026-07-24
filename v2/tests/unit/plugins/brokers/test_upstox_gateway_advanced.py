@@ -39,6 +39,15 @@ def _make_gateway() -> UpstoxGateway:
     mock_conn.orders.get_forever.return_value = []
     mock_conn.orders.kill_switch.return_value = {"status": "activated"}
     mock_conn.orders.status_kill_switch.return_value = {"status": "active"}
+    mock_conn.orders.generate_tpin.return_value = {"tpin": "123456"}
+    mock_conn.orders.open_browser_for_tpin.return_value = {"url": "https:// ..."}
+    mock_conn.orders.edis_inquiry.return_value = {"status": "ok"}
+    mock_conn.orders.place_forever.return_value = {"status": "placed"}
+    mock_conn.orders.modify_forever.return_value = {"status": "modified"}
+    mock_conn.orders.cancel_forever.return_value = {"status": "cancelled"}
+    mock_conn.orders.get_forever.return_value = []
+    mock_conn.orders.kill_switch.return_value = {"status": "activated"}
+    mock_conn.orders.status_kill_switch.return_value = {"status": "active"}
     gateway.connection = mock_conn
     return gateway
 
@@ -220,4 +229,31 @@ def test_status_kill_switch_delegates():
     gateway = _make_gateway()
     result = gateway.status_kill_switch()
     gateway.connection.orders.status_kill_switch.assert_called_once()
+    assert result is not None
+
+
+# ── eDIS ─────────────────────────────────────────────────────
+
+
+def test_generate_tpin_delegates():
+    iid = InstrumentId.equity("NSE", "RELIANCE")
+    gateway = _make_gateway()
+    result = gateway.generate_tpin(instrument_id=iid)
+    gateway.connection.orders.generate_tpin.assert_called_once_with(iid, "BUY")
+    assert result is not None
+
+
+def test_open_browser_for_tpin_delegates():
+    iid = InstrumentId.equity("NSE", "RELIANCE")
+    gateway = _make_gateway()
+    result = gateway.open_browser_for_tpin(instrument_id=iid)
+    gateway.connection.orders.open_browser_for_tpin.assert_called_once_with(iid, "BUY")
+    assert result is not None
+
+
+def test_edis_inquiry_delegates():
+    iid = InstrumentId.equity("NSE", "RELIANCE")
+    gateway = _make_gateway()
+    result = gateway.edis_inquiry(instrument_id=iid)
+    gateway.connection.orders.edis_inquiry.assert_called_once_with(iid, "BUY")
     assert result is not None

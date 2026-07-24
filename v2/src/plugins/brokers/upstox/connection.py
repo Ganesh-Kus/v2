@@ -20,6 +20,7 @@ from plugins.brokers.common.transport import (
 from plugins.brokers.upstox.adapters import (
     UpstoxInstrumentAdapter,
     UpstoxMarketDataAdapter,
+    UpstoxOptionsAdapter,
     UpstoxOrdersAdapter,
     UpstoxPortfolioAdapter,
     UpstoxStreamingAdapter,
@@ -70,6 +71,7 @@ class UpstoxConnection(ConnectionLiveness):
         self.market_data = UpstoxMarketDataAdapter(self.transport, self.wire)
         self.portfolio = UpstoxPortfolioAdapter(self.transport, self.wire, config=self.config)
         self.instruments = UpstoxInstrumentAdapter(self.transport, self.wire)
+        self.options = UpstoxOptionsAdapter(self.transport, self.wire)
         self.streaming = UpstoxStreamingAdapter(
             wire=self.wire,
             ws_url=self.config.ws_url,
