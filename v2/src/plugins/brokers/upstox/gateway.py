@@ -168,6 +168,15 @@ class UpstoxGateway:
     def stream_order(self, on_order: Callable[[Order], None] | None = None) -> None:
         self.connection.streaming.stream_order(on_order)
 
+    # ── Live-order guard ──────────────────────────────────────
+
+    def _require_live_orders(self) -> None:
+        if not self.connection.config.allow_live_orders:
+            raise RuntimeError(
+                "Live orders disabled; set UpstoxConfig.allow_live_orders=True "
+                "(env UPSTOX_ALLOW_LIVE_ORDERS=true) to enable"
+            )
+
     def mass_status(self) -> dict[str, Any]:
         return self.connection.mass_status()
 
@@ -177,3 +186,128 @@ class UpstoxGateway:
 
     def capabilities(self) -> BrokerCapabilities:
         return UPSTOX_CAPABILITIES
+
+    # ── Gap-fill: SDK methods missing from v2 ──────────────────
+
+    def get_order_list(
+        self,
+        *,
+        status: str = "ALL",
+        from_date: str | None = None,
+        to_date: str | None = None,
+    ) -> list[Any]:
+        return self.connection.orders.get_order_list(
+            status=status, from_date=from_date, to_date=to_date
+        )
+
+    def get_order_by_correlation_id(self, correlation_id: str) -> Any:
+        return self.connection.orders.get_order_by_correlation_id(correlation_id)
+
+    def get_trade_history(
+        self,
+        instrument_id: InstrumentId,
+        *,
+        from_date: str,
+        to_date: str,
+    ) -> list[Any]:
+        return self.connection.orders.get_trade_history(
+            instrument_id, from_date=from_date, to_date=to_date
+        )
+
+    def get_trade_book(self) -> list[dict[str, Any]]:
+        return self.connection.portfolio.get_trade_book()
+
+    def get_ledger(self, from_date: str, to_date: str) -> list[dict[str, Any]]:
+        return self.connection.portfolio.get_ledger(from_date=from_date, to_date=to_date)
+
+    def fund_limits(self) -> dict[str, Any]:
+        return self.connection.portfolio.get_fund_limits()
+
+    def get_fund_limits(self) -> dict[str, Any]:
+        return self.fund_limits()
+
+    def margin_calculator(self, body: dict[str, Any]) -> dict[str, Any]:
+        return self.connection.portfolio.get_margin_requirement(body=body)
+
+    def convert_position(
+        self,
+        instrument_id: InstrumentId,
+        *,
+        from_product: str,
+        to_product: str,
+        quantity: int,
+    ) -> dict[str, Any]:
+        return self.connection.portfolio.convert_position(
+            instrument_id=instrument_id,
+            from_product=from_product,
+            to_product=to_product,
+            quantity=quantity,
+        )
+
+    def expiry_list(self, instrument_id: InstrumentId) -> list[str]:
+        return self.connection.options.get_expiries(instrument_id)
+
+    def option_chain(self, instrument_id: InstrumentId, expiry: str) -> dict[str, Any]:
+        return self.connection.options.get_option_chain(instrument_id, expiry)
+
+    def expired_options_data(
+        self,
+        instrument_id: InstrumentId,
+        expiry_flag: str,
+        expiry_code: int,
+        strike: str,
+        option_type: str,
+        from_date: str,
+        to_date: str,
+        required_data: list[str] | None = None,
+        interval: int | None = None,
+    ) -> dict[str, Any]:
+        return self.connection.options.get_expired_options_data(
+            instrument_id,
+            expiry_flag,
+            expiry_code,
+            strike,
+            option_type,
+            from_date,
+            to_date,
+            required_data=required_data,
+            interval=interval,
+        )
+
+    def place_slice_order(self, command: dict[str, Any]) -> Any:
+        self._require_live_orders()
+        return self.connection.orders.place_slice_order(command)
+
+    def place_super_order(self, body: dict[str, Any]) -> Any:
+        self._require_live_orders()
+        return self.connection.orders.place_super_order(body)
+
+    def cancel_super_order(self, order_id: str, leg_name: str = "ENTRY") -> Any:
+        self._require_live_orders()
+        return self.connection.orders.cancel_super_order(order_id, leg_name)
+
+    def modify_super_order(self, order_id: str, body: dict[str, Any]) -> Any:
+        self._require_live_orders()
+        return self.connection.orders.modify_super_order(order_id, body)
+
+    def place_forever(self, body: dict[str, Any]) -> Any:
+        self._require_live_orders()
+        return self.connection.orders.place_forever(body)
+
+    def modify_forever(self, order_id: str, body: dict[str, Any]) -> Any:
+        self._require_live_orders()
+        return self.connection.orders.modify_forever(order_id, body)
+
+    def cancel_forever(self, order_id: str) -> Any:
+        self._require_live_orders()
+        return self.connection.orders.cancel_forever(order_id)
+
+    def get_forever(self) -> list[Any]:
+        return self.connection.orders.get_forever()
+
+    def kill_switch(self, enable: bool = True) -> dict[str, Any]:
+        self._require_live_orders()
+        return self.connection.orders.kill_switch(enable)
+
+    def status_kill_switch(self) -> dict[str, Any]:
+        return self.connection.orders.status_kill_switch()

@@ -285,3 +285,39 @@ class DhanGateway:
 
     def capabilities(self) -> BrokerCapabilities:
         return DHAN_CAPABILITIES
+
+    # ── Gap-fill: SDK methods missing from v2 ──────────────────
+
+    def modify_super_order(self, order_id: str, body: dict[str, Any]) -> Any:
+        """Modify a super-order leg via PUT /super/orders/{order_id}."""
+        self._require_live_orders()
+        return self.connection.orders.modify_super_order(order_id, body)
+
+    def get_order_list(
+        self,
+        *,
+        status: str = "ALL",
+        from_date: str | None = None,
+        to_date: str | None = None,
+        sector: str | None = None,
+    ) -> list[Any]:
+        """Fetch order list via GET /orders."""
+        return self.connection.orders.get_order_list(
+            status=status, from_date=from_date, to_date=to_date, sector=sector
+        )
+
+    def get_order_by_correlation_id(self, correlation_id: str) -> Any:
+        """Fetch a single order by its correlation ID."""
+        return self.connection.orders.get_order_by_correlation_id(correlation_id)
+
+    def get_trade_history(
+        self,
+        instrument_id: InstrumentId,
+        *,
+        from_date: str,
+        to_date: str,
+    ) -> list[Any]:
+        """Fetch trade history for an instrument."""
+        return self.connection.orders.get_trade_history(
+            instrument_id, from_date=from_date, to_date=to_date
+        )
