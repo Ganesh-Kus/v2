@@ -16,7 +16,7 @@ class _FakeStreaming:
         self.calls: list[tuple[InstrumentId, Any]] = []
 
     def stream_depth(
-        self, instrument_id: InstrumentId, on_depth: Any = None
+        self, instrument_id: InstrumentId, on_depth: Any = None, *, levels: int = 20
     ) -> MarketDepth | None:
         self.calls.append((instrument_id, on_depth))
         return MarketDepth(

@@ -42,3 +42,49 @@ def test_snapshot_includes_orders_positions_quotes() -> None:
     snap = cache.snapshot()
     assert "orders" in snap and "positions" in snap and "quotes" in snap
     assert snap["quotes"][iid.value] is quote
+
+
+def test_restore_replaces_cache_contents_from_snapshot() -> None:
+    cache = TradingCache()
+    iid = InstrumentId.parse("NSE:TCS")
+    quote = Quote(
+        instrument_id=iid,
+        bid=Price(value=Decimal("1")),
+        ask=Price(value=Decimal("2")),
+        bid_size=Quantity(value=Decimal("1")),
+        ask_size=Quantity(value=Decimal("1")),
+        timestamp=datetime(2024, 1, 2, tzinfo=UTC),
+    )
+    cache.set_quote(quote)
+    snap = cache.snapshot()
+
+    fresh = TradingCache()
+    assert fresh.get_quote(iid) is None
+
+    fresh.restore(snap)
+
+    assert fresh.get_quote(iid) is quote
+
+
+def test_restore_overwrites_rather_than_merges_existing_state() -> None:
+    cache = TradingCache()
+    old_iid = InstrumentId.parse("NSE:INFY")
+    old_quote = Quote(
+        instrument_id=old_iid,
+        bid=Price(value=Decimal("1")),
+        ask=Price(value=Decimal("2")),
+        bid_size=Quantity(value=Decimal("1")),
+        ask_size=Quantity(value=Decimal("1")),
+        timestamp=datetime(2024, 1, 2, tzinfo=UTC),
+    )
+    cache.set_quote(old_quote)
+
+    cache.restore({"orders": {}, "positions": {}, "quotes": {}})
+
+    assert cache.get_quote(old_iid) is None
+
+
+def test_restore_defaults_missing_keys_to_empty() -> None:
+    cache = TradingCache()
+    cache.restore({})
+    assert cache.snapshot() == {"orders": {}, "positions": {}, "quotes": {}}

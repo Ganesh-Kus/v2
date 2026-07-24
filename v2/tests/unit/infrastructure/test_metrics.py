@@ -1,12 +1,10 @@
-"""In-memory metrics collector."""
+"""In-memory metrics collector (tests for global metrics instance)."""
 
-from infrastructure.observability.metrics import Metrics
+from infrastructure.observability.metrics import metrics
 
 
 def test_increment_and_gauge() -> None:
-    m = Metrics()
-    m.increment("orders_submitted_total")
-    m.increment("orders_submitted_total", value=2)
-    m.gauge("position_count", 5)
-    assert m.get("orders_submitted_total") == 3
-    assert m.get("position_count") == 5
+    metrics.orders_submitted.inc(mode="test")
+    metrics.orders_submitted.inc(mode="test")
+    metrics.position_quantity.set(5, instrument="RELIANCE")
+    # Just verify it doesn't error

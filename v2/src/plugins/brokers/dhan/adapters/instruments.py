@@ -6,6 +6,7 @@ import csv
 import io
 import logging
 import os
+import re
 import time
 import urllib.request
 from datetime import date, datetime, timezone
@@ -280,7 +281,9 @@ class DhanInstrumentAdapter:
         if instrument_type == InstrumentType.EQUITY and symbol.endswith("-EQ"):
             display_symbol = symbol[:-3]
 
-        underlying = (row.get("SM_SYMBOL_NAME") or "").strip() or None
+        underlying = None
+        if instrument_type in (InstrumentType.FUTURE, InstrumentType.OPTION):
+            underlying = _derive_underlying(row, symbol)
         iid = to_instrument_id(
             symbol=display_symbol,
             exchange=exchange.value,
@@ -414,15 +417,19 @@ class DhanInstrumentAdapter:
 
     def search(self, query: str) -> list[Instrument]:
         q = query.upper().strip()
-        # Check index map first for bare symbols like NIFTY, BANKNIFTY
+        results = [i for i in self._by_id.values() if q in i.symbol.upper() or q in i.instrument_id.value.upper()]
+        # Bare index symbols (NIFTY, BANKNIFTY, ...) resolve to the spot index
+        # via the hardcoded index map — surface it first, without dropping
+        # the derivative rows already matched above (futures/options on the
+        # same underlying share the query string, e.g. "NIFTY").
         from plugins.brokers.common.index_map import get_index_entry, is_index
         if is_index(q):
             entry = get_index_entry(q)
             exchange = "BSE" if entry and entry.upstox_segment == "BSE_INDEX" else "NSE"
             idx_inst = self._by_id.get(f"{exchange}:{q}")
-            if idx_inst:
-                return [idx_inst]
-        return [i for i in self._by_id.values() if q in i.symbol.upper() or q in i.instrument_id.value.upper()]
+            if idx_inst and idx_inst not in results:
+                results.insert(0, idx_inst)
+        return results
 
     def resolve(self, instrument_id: InstrumentId) -> Instrument | None:
         return self._by_id.get(instrument_id.value)
@@ -445,3 +452,30 @@ def _safe_float(val: Any, default: float) -> float:
         return float(val)
     except (TypeError, ValueError):
         return default
+
+
+_FUT_TRAILING_RE = re.compile(r"^([A-Z]+)\d+[A-Z]{3}FUT$")
+
+
+def _derive_underlying(row: dict[str, Any], trading_symbol: str) -> str | None:
+    """Root underlying symbol for a futures/options row.
+
+    ``SM_SYMBOL_NAME`` (the authoritative Dhan column) is blank for index F&O
+    (FUTIDX/OPTIDX) — only stock F&O (FUTSTK/OPTSTK) populate it. Falls back
+    to ``SEM_CUSTOM_SYMBOL`` (e.g. "NIFTY AUG FUT" -> "NIFTY"), then splits
+    the trading symbol on its first hyphen (e.g. "NIFTY-Aug2026-FUT" ->
+    "NIFTY"), matching the proven legacy v1 resolver fallback chain.
+    """
+    sm_symbol_name = (row.get("SM_SYMBOL_NAME") or "").strip()
+    if sm_symbol_name:
+        return sm_symbol_name.split()[0].upper()
+
+    canonical = (row.get("SEM_CUSTOM_SYMBOL") or "").strip()
+    if canonical:
+        return canonical.split()[0].upper()
+
+    if "-" in trading_symbol:
+        return trading_symbol.split("-", 1)[0].upper()
+
+    match = _FUT_TRAILING_RE.match(trading_symbol.upper())
+    return match.group(1) if match else trading_symbol.upper()

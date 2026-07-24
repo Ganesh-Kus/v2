@@ -7,13 +7,16 @@ from collections.abc import Callable
 from typing import Any
 
 from domain.ports.types import BrokerSnapshot
-from plugins.brokers.common.circuit_breaker import CircuitBreakerConfig
 from plugins.brokers.common.liveness import ConnectionLiveness
 from plugins.brokers.common.rate_limit import limiter_from_profile
-from plugins.brokers.common.retry import RetryConfig
 from plugins.brokers.common.token_lifecycle import TokenRefreshScheduler
 from plugins.brokers.common.master_lifecycle import InstrumentRefreshScheduler
-from plugins.brokers.common.transport import BaseTransport, HttpTransport
+from plugins.brokers.common.transport import (
+    BaseTransport,
+    HttpTransport,
+    default_circuit_breaker_config,
+    default_retry_config,
+)
 from plugins.brokers.upstox.adapters import (
     UpstoxInstrumentAdapter,
     UpstoxMarketDataAdapter,
@@ -59,19 +62,8 @@ class UpstoxConnection(ConnectionLiveness):
                 token_provider=self._tokens.ensure_token,
                 auth_header="Authorization",
                 auth_prefix="Bearer ",
-                circuit_breaker_config=CircuitBreakerConfig(
-                    failure_threshold=5,
-                    recovery_timeout=30.0,
-                    success_threshold=2,
-                ),
-                retry_config=RetryConfig(
-                    max_retries=3,
-                    base_delay=0.5,
-                    max_delay=10.0,
-                    exponential_base=2.0,
-                    jitter=True,
-                    retryable_status=(429, 500, 502, 503, 504),
-                ),
+                circuit_breaker_config=default_circuit_breaker_config(),
+                retry_config=default_retry_config(),
                 on_auth_failure=self._reauth_on_401,
             )
         self.orders = UpstoxOrdersAdapter(self.transport, self.wire)
@@ -81,6 +73,7 @@ class UpstoxConnection(ConnectionLiveness):
         self.streaming = UpstoxStreamingAdapter(
             wire=self.wire,
             ws_url=self.config.ws_url,
+            feed_authorize_url=self.config.feed_authorize_url,
             token_provider=self._tokens.ensure_token,
             ws_factory=ws_factory,
         )

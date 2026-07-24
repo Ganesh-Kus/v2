@@ -1,4 +1,7 @@
-"""MessageLog protocol and implementations."""
+"""MessageLog implementations — in-memory and SQLite-backed.
+
+The MessageLog protocol is defined in domain.ports.message_log.
+"""
 
 from __future__ import annotations
 
@@ -7,7 +10,9 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterator, Protocol, runtime_checkable
+from typing import Any, Iterator
+
+from domain.ports.message_log import MessageLog
 
 
 def _json_serializer(obj: Any) -> Any:
@@ -16,17 +21,10 @@ def _json_serializer(obj: Any) -> Any:
         return obj.isoformat()
     if hasattr(obj, "__dict__"):
         return obj.__dict__
+    if hasattr(obj, "__slots__"):
+        # Handle dataclasses with slots=True
+        return {slot: getattr(obj, slot) for slot in obj.__slots__}
     return str(obj)
-
-
-@runtime_checkable
-class MessageLog(Protocol):
-    """Protocol for message logging and replay."""
-
-    def append(self, message: object) -> None: ...
-    def read(self, start: datetime | None = None, end: datetime | None = None) -> Iterator[object]: ...
-    def read_session(self, session_id: str) -> Iterator[object]: ...
-    def clear(self) -> None: ...
 
 
 class InMemoryMessageLog:
@@ -38,7 +36,11 @@ class InMemoryMessageLog:
     def append(self, message: object) -> None:
         self._messages.append(message)
 
-    def read(self, start: datetime | None = None, end: datetime | None = None) -> Iterator[object]:
+    def read(
+        self,
+        start: datetime | None = None,
+        end: datetime | None = None
+    ) -> Iterator[object]:
         for msg in self._messages:
             if start is not None or end is not None:
                 ts = getattr(msg, "timestamp", None)
@@ -98,20 +100,31 @@ class SQLiteMessageLog:
             conn.close()
 
     def _serialize(self, message: object) -> str:
+        # For frozen dataclasses with slots, we need to get all fields including inherited ones
+        if hasattr(message, "__dataclass_fields__"):
+            # Use dataclass fields to get all attributes including inherited ones
+            import dataclasses
+            fields = {f.name: getattr(message, f.name) for f in dataclasses.fields(message)}
+            data = fields
+        elif hasattr(message, "__dict__"):
+            data = message.__dict__
+        elif hasattr(message, "__slots__"):
+            data = {slot: getattr(message, slot) for slot in message.__slots__}
+        else:
+            data = str(message)
+
         return json.dumps({
             "type": type(message).__name__,
-            "data": message.__dict__ if hasattr(message, "__dict__") else str(message),
+            "module": type(message).__module__,
+            "data": data,
         }, default=_json_serializer)
 
     def _deserialize(self, row: sqlite3.Row) -> object:
         data = json.loads(row["payload"])
         cls_name = data["type"]
-        # Try to find the class in common message types
-        try:
-            cls = globals().get(cls_name) or getattr(__import__("domain.events", fromlist=[cls_name]), cls_name, None)
-        except ImportError:
-            cls = None
+        module_name = data.get("module", "domain.events")
         msg_data = data["data"]
+
         # Parse datetime fields back to datetime objects
         for key, value in msg_data.items():
             if isinstance(value, str) and key.endswith(("_at", "_time", "timestamp")):
@@ -119,11 +132,24 @@ class SQLiteMessageLog:
                     msg_data[key] = datetime.fromisoformat(value)
                 except ValueError:
                     pass
+
+        # Try to import the actual class
+        try:
+            module = __import__(module_name, fromlist=[cls_name])
+            cls = getattr(module, cls_name, None)
+        except ImportError:
+            cls = None
+
         if cls is None:
+            # Fallback: create a simple object with the data
             class DynamicMessage:
                 def __init__(self, **kwargs):
                     self.__dict__.update(kwargs)
             return DynamicMessage(**msg_data)
+
+        # Handle dataclasses with slots - need to use __dict__ or keyword args
+        if hasattr(cls, "__slots__"):
+            return cls(**msg_data)
         return cls(**msg_data)
 
     def append(self, message: object) -> None:
@@ -174,3 +200,9 @@ class SQLiteMessageLog:
     def clear(self) -> None:
         with self._connect() as conn:
             conn.execute("DELETE FROM messages")
+
+
+# Verify protocol conformance
+_in_memory_log: MessageLog = InMemoryMessageLog()
+_sqlite_log: MessageLog = SQLiteMessageLog(":memory:")
+del _in_memory_log, _sqlite_log

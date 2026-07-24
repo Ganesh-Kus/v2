@@ -7,16 +7,21 @@ from collections.abc import Callable
 from typing import Any
 
 from domain.ports.types import BrokerSnapshot
-from plugins.brokers.common.circuit_breaker import CircuitBreakerConfig
 from plugins.brokers.common.liveness import ConnectionLiveness
 from plugins.brokers.common.rate_limit import limiter_from_profile
-from plugins.brokers.common.retry import RetryConfig
 from plugins.brokers.common.token_lifecycle import TokenRefreshScheduler
 from plugins.brokers.common.master_lifecycle import InstrumentRefreshScheduler
-from plugins.brokers.common.transport import BaseTransport, HttpTransport
+from plugins.brokers.common.transport import (
+    BaseTransport,
+    HttpTransport,
+    default_circuit_breaker_config,
+    default_retry_config,
+)
 from plugins.brokers.dhan.adapters import (
+    DhanDepthFeedAdapter,
     DhanInstrumentAdapter,
     DhanMarketDataAdapter,
+    DhanOptionsAdapter,
     DhanOrdersAdapter,
     DhanPortfolioAdapter,
     DhanStreamingAdapter,
@@ -65,28 +70,41 @@ class DhanConnection(ConnectionLiveness):
                     "Accept": "application/json",
                     "client-id": self.config.client_id,
                 },
-                circuit_breaker_config=CircuitBreakerConfig(
-                    failure_threshold=5,
-                    recovery_timeout=30.0,
-                    success_threshold=2,
-                ),
-                retry_config=RetryConfig(
-                    max_retries=3,
-                    base_delay=0.5,
-                    max_delay=10.0,
-                    exponential_base=2.0,
-                    jitter=True,
-                    retryable_status=(429, 500, 502, 503, 504),
-                ),
+                circuit_breaker_config=default_circuit_breaker_config(),
+                retry_config=default_retry_config(),
                 on_auth_failure=self._reauth_on_401,
             )
         self.orders = DhanOrdersAdapter(self.transport, self.wire)
         self.market_data = DhanMarketDataAdapter(self.transport, self.wire)
         self.portfolio = DhanPortfolioAdapter(self.transport, self.wire)
         self.instruments = DhanInstrumentAdapter(self.transport, self.wire)
+        self.options = DhanOptionsAdapter(self.transport, self.wire)
         self.streaming = DhanStreamingAdapter(
             wire=self.wire,
             ws_url=self.config.ws_url,
+            token_provider=self._tokens.ensure_token,
+            client_id=self.config.client_id,
+            ws_factory=ws_factory,
+        )
+        # Dedicated depth feeds — separate binary-WebSocket connections
+        # (not the quote feed).  Depth-20 multiplexes up to 50 instruments
+        # on one connection; depth-200 gets one connection per instrument.
+        self.depth_20 = DhanDepthFeedAdapter(
+            wire=self.wire,
+            endpoint=self.config.depth_20_url,
+            total_slots=20,
+            header_carries_security_id=True,
+            max_instruments=50,
+            token_provider=self._tokens.ensure_token,
+            client_id=self.config.client_id,
+            ws_factory=ws_factory,
+        )
+        self.depth_200 = DhanDepthFeedAdapter(
+            wire=self.wire,
+            endpoint=self.config.depth_200_url,
+            total_slots=200,
+            header_carries_security_id=False,
+            max_instruments=1,
             token_provider=self._tokens.ensure_token,
             client_id=self.config.client_id,
             ws_factory=ws_factory,
@@ -142,6 +160,8 @@ class DhanConnection(ConnectionLiveness):
         self._scheduler.stop()
         self._instrument_scheduler.stop()
         self.streaming.close()
+        self.depth_20.close()
+        self.depth_200.close()
         self._connected = False
         self._authenticated = False
 

@@ -8,6 +8,7 @@ from typing import Protocol
 from application.risk.context import RiskCheckResult, RiskContext
 from domain.commands import PlaceOrderCommand
 from domain.enums import OrderSide
+from domain.value_objects import Price, Quantity
 
 
 class RiskRule(Protocol):
@@ -31,7 +32,7 @@ class PositionLimitRule:
             return RiskCheckResult(
                 approved=False,
                 reason=f"Position limit: {projected} > {self._max_qty}",
-                max_quantity=self._max_qty,
+                max_quantity=Quantity(value=self._max_qty),
             )
         return RiskCheckResult(approved=True)
 
@@ -46,7 +47,7 @@ class OrderSizeRule:
             return RiskCheckResult(
                 approved=False,
                 reason=f"Order size: {qty} > {self._max_qty}",
-                max_quantity=self._max_qty,
+                max_quantity=Quantity(value=self._max_qty),
             )
         return RiskCheckResult(approved=True)
 
@@ -89,7 +90,7 @@ class NotionalRule:
             return RiskCheckResult(
                 approved=False,
                 reason=f"Notional: {notional} > {self._max_notional}",
-                max_notional=self._max_notional,
+                max_notional=Price(value=self._max_notional),
             )
         return RiskCheckResult(approved=True)
 

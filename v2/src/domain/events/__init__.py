@@ -220,15 +220,28 @@ class PnLUpdated(PortfolioMessage):
 # Risk
 # ---------------------------------------------------------------------------
 
+@dataclass(frozen=True, slots=True)
+class RiskCheckResult:
+    """Synchronous risk-check result DTO (domain-level, no bus metadata).
+
+    Used by application.risk for sync risk checks. Not a domain event —
+    does not inherit from Message. For bus-published risk outcomes, see RiskCheckEvent.
+    """
+
+    approved: bool
+    reason: str | None = None
+    max_quantity: Quantity | None = None
+    max_notional: Price | None = None
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
-class RiskCheckResult(RiskMessage):
+class RiskCheckEvent(RiskMessage):
     """Bus-published risk-check outcome (spec message catalog).
 
-    Distinct from application.risk.context.RiskCheckResult, the synchronous DTO
-    passed between RiskRulesEngine/RiskManager/ExecutionEngine — that one is never
+    Distinct from the synchronous DTO (domain.events.RiskCheckResult) passed
+    between RiskRulesEngine/RiskManager/ExecutionEngine — that one is never
     published. Nothing currently publishes *this* one either; kept for message-
-    hierarchy completeness (tests/unit/domain/test_messages.py) until something
-    needs to broadcast risk-check outcomes on the bus.
+    hierarchy completeness until something needs to broadcast risk-check outcomes on the bus.
     """
 
     approved: bool

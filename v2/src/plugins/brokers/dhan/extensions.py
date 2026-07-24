@@ -5,87 +5,27 @@ Concrete extensions registered on ``DhanGateway.extensions``:
 - ``DhanDepth200Extension`` — 200-level depth via WebSocket
 
 These are plain objects looked up via ``gateway.extension(DhanDepth20Extension)``.
+Shared behavior lives in ``common.extensions.BaseDepthExtension``.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable
+from typing import ClassVar
 
-from domain.entities import MarketDepth
-from domain.value_objects import InstrumentId
-
-if TYPE_CHECKING:
-    from plugins.brokers.dhan.adapters.streaming import DhanStreamingAdapter
+from plugins.brokers.common.extensions import BaseDepthExtension
 
 
-@dataclass
-class DhanDepth20Extension:
-    """20-level market depth via Dhan WebSocket feed.
+class DhanDepth20Extension(BaseDepthExtension):
+    """20-level market depth via Dhan WebSocket feed."""
 
-    Registered on the DhanGateway extensions registry so callers can do::
-
-        ext = gateway.extension(DhanDepth20Extension)
-        ext.full_depth(instrument_id, on_depth=callback)
-
-    Delegates the live subscription to the gateway's streaming adapter, which
-    reuses Dhan's quote feed (it already carries ``depth.{buy,sell}``).
-    """
-
-    _streaming: "DhanStreamingAdapter | None" = field(default=None, repr=False)
-
-    @property
-    def name(self) -> str:
-        return "depth_20"
-
-    @property
-    def broker(self) -> str:
-        return "dhan"
-
-    def full_depth(
-        self,
-        instrument_id: InstrumentId,
-        on_depth: Callable[[MarketDepth], None] | None = None,
-    ) -> MarketDepth | None:
-        """Subscribe to 20-level depth for *instrument_id*.
-
-        Returns the most recently cached depth (or ``None`` until the first
-        packet arrives). The *on_depth* callback fires on each depth packet.
-        """
-        if self._streaming is None:
-            return None
-        return self._streaming.stream_depth(instrument_id, on_depth=on_depth)
-
-    def __repr__(self) -> str:
-        return "DhanDepth20Extension(broker='dhan')"
+    _level_name: ClassVar[str] = "depth_20"
+    _broker_name: ClassVar[str] = "dhan"
+    _levels: ClassVar[int] = 20
 
 
-@dataclass
-class DhanDepth200Extension:
-    """200-level market depth via Dhan WebSocket feed.
+class DhanDepth200Extension(BaseDepthExtension):
+    """200-level market depth via Dhan WebSocket feed."""
 
-    Same shape as :class:`DhanDepth20Extension` but for 200 levels.
-    """
-
-    _streaming: "DhanStreamingAdapter | None" = field(default=None, repr=False)
-
-    @property
-    def name(self) -> str:
-        return "depth_200"
-
-    @property
-    def broker(self) -> str:
-        return "dhan"
-
-    def full_depth(
-        self,
-        instrument_id: InstrumentId,
-        on_depth: Callable[[MarketDepth], None] | None = None,
-    ) -> MarketDepth | None:
-        """Subscribe to 200-level depth for *instrument_id*."""
-        if self._streaming is None:
-            return None
-        return self._streaming.stream_depth(instrument_id, on_depth=on_depth)
-
-    def __repr__(self) -> str:
-        return "DhanDepth200Extension(broker='dhan')"
+    _level_name: ClassVar[str] = "depth_200"
+    _broker_name: ClassVar[str] = "dhan"
+    _levels: ClassVar[int] = 200

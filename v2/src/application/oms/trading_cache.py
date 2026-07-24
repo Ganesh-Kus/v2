@@ -41,3 +41,9 @@ class TradingCache:
             "positions": dict(self._positions),
             "quotes": dict(self._quotes),
         }
+
+    def restore(self, snapshot: dict[str, dict]) -> None:
+        """Atomically replace cache contents from a snapshot() dict."""
+        self._orders = dict(snapshot.get("orders", {}))
+        self._positions = dict(snapshot.get("positions", {}))
+        self._quotes = dict(snapshot.get("quotes", {}))

@@ -16,7 +16,9 @@ from application.execution.protocols import (
     RiskCheckResult,
     RiskManager,
 )
-from application.reconciliation.engine import DriftItem, ReconciliationEngine
+from application.oms.position_manager import PositionManager
+from domain.ports import AuditSink, PositionStore, QuoteStore
+from domain.reconciliation import DriftItem, ReconciliationEngine
 from application.risk.context import RiskContext
 from domain.commands import PlaceOrderCommand
 from domain.entities import Order, Position
@@ -29,6 +31,9 @@ from domain.value_objects import (
     OrderId,
     Quantity,
 )
+from infrastructure.observability.metrics import metrics
+from shared.logging.setup import correlation_context
+from infrastructure.observability.tracing import trace_fill_source_submit, trace_risk_check
 
 _OPEN_STATUSES = frozenset({OrderStatus.PENDING, OrderStatus.SUBMITTED, OrderStatus.PARTIALLY_FILLED})
 _SEVERITY_RANK = {DriftSeverity.LOW: 0, DriftSeverity.MEDIUM: 1, DriftSeverity.HIGH: 2}
@@ -44,18 +49,15 @@ class ExecutionEngine:
         risk_manager: RiskManager,
         idempotency_guard: IdempotencyGuard,
         order_store: OrderStore | None = None,
-        order_manager: Any | None = None,
-        position_manager: Any | None = None,
-        trading_cache: Any | None = None,
+        position_store: PositionStore | None = None,
+        quote_store: QuoteStore | None = None,
         message_bus: MessageBusPort | None = None,
         clock: Any | None = None,
-        audit_sink: Any | None = None,
+        audit_sink: AuditSink | None = None,
     ) -> None:
         self._fill = fill_source
         self._risk = risk_manager
         self._idem = idempotency_guard
-        self._order_manager = order_manager
-        self._position_manager = position_manager
         self._bus = message_bus
         self._clock = clock
         self._audit_sink = audit_sink
@@ -63,30 +65,43 @@ class ExecutionEngine:
         self._order_count = 0
         if order_store is not None:
             self._store: OrderStore = order_store
-        elif trading_cache is not None:
-            self._store = _TradingCacheStore(trading_cache)
         else:
             self._store = InMemoryOrderStore()
+        self._position_store = position_store
+        self._quote_store = quote_store
 
     def submit(self, command: PlaceOrderCommand) -> Order | None:
-        self._audit(command)
-        prior = self._idem.check_and_reserve(command.correlation_id)
-        if prior is not None:
-            return prior  # type: ignore[return-value]
+        with correlation_context(str(command.correlation_id.value)):
+            start = time.perf_counter()
+            self._audit(command)
+            prior = self._idem.check_and_reserve(command.correlation_id)
+            if prior is not None:
+                return prior  # type: ignore[return-value]
 
-        check = self._risk.check_order(command, self._risk_context())
-        self._audit(check)
-        if not getattr(check, "approved", False):
-            self._on_risk_deny(command, check)
-            self._idem.record_result(command.correlation_id, None)
-            return None
+            with trace_risk_check():
+                check = self._risk.check_order(command, self._risk_context())
+            self._audit(check)
+            if not getattr(check, "approved", False):
+                self._on_risk_deny(command, check)
+                self._idem.record_result(command.correlation_id, None)
+                metrics.orders_rejected.inc(mode="unknown", reason="risk")
+                return None
 
-        order = self._fill.submit(command)
-        self._order_count += 1
-        self._apply_oms(order)
-        self._idem.record_result(command.correlation_id, order)
-        self._publish_success(order)
-        return order
+            fill_start = time.perf_counter()
+            with trace_fill_source_submit(mode="unknown"):
+                order = self._fill.submit(command)
+            metrics.fill_source_latency.observe(time.perf_counter() - fill_start, mode="unknown")
+
+            self._order_count += 1
+            self._apply_oms(order)
+            self._idem.record_result(command.correlation_id, order)
+            self._publish_success(order)
+
+            metrics.orders_submitted.inc(mode="unknown")
+            if order.status.name == "FILLED":
+                metrics.orders_filled.inc(mode="unknown")
+            metrics.order_latency.observe(time.perf_counter() - start, mode="unknown")
+            return order
 
     def on_order_command(self, command: PlaceOrderCommand) -> Order | None:
         return self.submit(command)
@@ -110,6 +125,7 @@ class ExecutionEngine:
                     reason=reason or "kill switch",
                 )
             )
+        metrics.kill_switch_active.set(1)
 
     def reconcile(
         self,
@@ -141,6 +157,8 @@ class ExecutionEngine:
                         severity=severity,
                     )
                 )
+                for d in drifts:
+                    metrics.reconciliation_drifts.inc(kind=d.kind, severity=d.severity.name)
             duration_ms = int((time.perf_counter() - started) * 1000)
             self._bus.publish(
                 ReconciliationCompleted(
@@ -150,6 +168,7 @@ class ExecutionEngine:
                     duration_ms=duration_ms,
                 )
             )
+        metrics.reconciliation_duration.observe(time.perf_counter() - started)
         return drifts
 
     def _audit(self, event: Any) -> None:
@@ -157,7 +176,7 @@ class ExecutionEngine:
             self._audit_sink.record(event)
 
     def _risk_context(self) -> RiskContext:
-        """Build RiskContext from real TradingCache state (positions, PnL, order count)."""
+        """Build RiskContext from real PositionStore state (positions, PnL, order count)."""
         positions = self._get_positions()
         daily_pnl = self._compute_daily_pnl(positions)
         available_margin = self._compute_available_margin()
@@ -169,17 +188,10 @@ class ExecutionEngine:
         )
 
     def _get_positions(self) -> dict[InstrumentId, Position]:
-        """Pull live positions from the TradingCache (via order_manager or store)."""
-        cache = None
-        if self._order_manager is not None:
-            cache = getattr(self._order_manager, "_cache", None)
-        elif isinstance(self._store, _TradingCacheStore):
-            cache = self._store._cache
-
-        if cache is None:
+        """Pull live positions from the PositionStore."""
+        if self._position_store is None:
             return {}
-
-        snap = cache.snapshot()
+        snap = self._position_store.snapshot()
         raw = snap.get("positions", {})
         return {pos.instrument_id: pos for pos in raw.values()}
 
@@ -191,7 +203,7 @@ class ExecutionEngine:
         return total
 
     def _compute_available_margin(self) -> Decimal:
-        """No margin source in TradingCache; return 0 (no-op for margin rules)."""
+        """No margin source in PositionStore; return 0 (no-op for margin rules)."""
         return Decimal("0")
 
     def _now(self) -> datetime:
@@ -216,10 +228,8 @@ class ExecutionEngine:
 
     def _apply_oms(self, order: Order) -> None:
         self._store.upsert(order)
-        if self._order_manager is not None:
-            self._order_manager.upsert(order)
-        if self._position_manager is not None and order.status is OrderStatus.FILLED:
-            self._position_manager.apply(order)
+        if self._position_store is not None and order.status is OrderStatus.FILLED:
+            PositionManager(self._position_store).apply(order)
 
     def _publish_success(self, order: Order) -> None:
         ts = self._now()

@@ -14,6 +14,9 @@ from analytics.scanner.scanners import (
 )
 
 
+pytestmark = pytest.mark.scanner_determinism
+
+
 def _universe_with_ties(n_symbols: int = 5, n_bars: int = 30) -> pd.DataFrame:
     """Create a universe where every symbol has identical OHLCV history."""
     frames = []

@@ -7,9 +7,14 @@ from typing import Any
 
 import pytest
 
+from plugins.brokers.common.constants import DEFAULT_TOKEN_TTL_SECONDS
 from plugins.brokers.common.totp_cooldown import TotpCooldownGuard, TotpRateLimitError
 from plugins.brokers.dhan.auth import DhanTokenManager, DhanTokenStore, DhanTotpClient
 from plugins.brokers.dhan.config import DhanConfig
+
+
+def test_default_token_ttl_matches_shared_constant() -> None:
+    assert DhanConfig().token_ttl_seconds == DEFAULT_TOKEN_TTL_SECONDS
 
 
 def test_token_store_roundtrip(tmp_path: Path) -> None:

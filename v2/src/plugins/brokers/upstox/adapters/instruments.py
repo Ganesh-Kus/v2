@@ -71,19 +71,21 @@ _SEG_ITYPE: dict[str, InstrumentType] = {
     "BSE_INDEX": InstrumentType.INDEX,
 }
 
-# The real Upstox master carries an explicit instrument_type field —
-# precise where the segment alone is ambiguous (NSE_FO covers both FUTIDX
-# and OPTIDX). Segment-level _SEG_ITYPE stays as the fallback.
+# The real Upstox complete.json master's instrument_type vocabulary is just
+# {"FUT", "CE", "PE"} for F&O rows (verified against the live download —
+# NOT Dhan's OPTIDX/FUTSTK/etc. CSV vocabulary). CE/PE double as both the
+# instrument type AND the option right, so they're handled directly in
+# _to_instrument rather than through this map. Segment-level _SEG_ITYPE
+# stays as the fallback for segments without an explicit instrument_type.
 _ITYPE_MAP: dict[str, InstrumentType] = {
-    "FUTIDX": InstrumentType.FUTURE,
-    "FUTSTK": InstrumentType.FUTURE,
-    "FUTCOM": InstrumentType.FUTURE,
-    "FUTCUR": InstrumentType.FUTURE,
-    "OPTIDX": InstrumentType.OPTION,
-    "OPTSTK": InstrumentType.OPTION,
-    "OPTCOM": InstrumentType.OPTION,
-    "OPTFUT": InstrumentType.OPTION,
-    "OPTCUR": InstrumentType.OPTION,
+    "FUT": InstrumentType.FUTURE,
+    "CE": InstrumentType.OPTION,
+    "PE": InstrumentType.OPTION,
+}
+
+_OPTION_RIGHT_MAP: dict[str, OptionType] = {
+    "CE": OptionType.CALL,
+    "PE": OptionType.PUT,
 }
 
 
@@ -222,6 +224,7 @@ class UpstoxInstrumentAdapter:
         asset_class = _SEG_ASSET.get(segment, AssetClass.EQUITY)
         instrument_type = _SEG_ITYPE.get(segment, InstrumentType.EQUITY)
         # The row's explicit instrument_type beats the segment-level guess.
+        # Real values are "FUT"/"CE"/"PE" for F&O rows (see _ITYPE_MAP note).
         raw_itype = str(row.get("instrument_type") or "").upper()
         if raw_itype in _ITYPE_MAP:
             instrument_type = _ITYPE_MAP[raw_itype]
@@ -231,12 +234,9 @@ class UpstoxInstrumentAdapter:
         if instrument_type == InstrumentType.EQUITY and symbol.endswith("-EQ"):
             display_symbol = symbol[:-3]
 
-        option_type = None
-        raw_opt = str(row.get("option_type") or "").upper().strip()
-        if raw_opt in ("CE", "CALL", "C"):
-            option_type = OptionType.CALL
-        elif raw_opt in ("PE", "PUT", "P"):
-            option_type = OptionType.PUT
+        # Option right comes from instrument_type itself (CE/PE) — Upstox has
+        # no separate option_type field on F&O rows.
+        option_type = _OPTION_RIGHT_MAP.get(raw_itype)
 
         strike = None
         strike_raw = row.get("strike_price") or row.get("strike")
@@ -245,12 +245,6 @@ class UpstoxInstrumentAdapter:
                 strike = Decimal(str(strike_raw))
             except (ValueError, TypeError):
                 pass
-
-        # NSE_FO/BSE_FO cover both futures and options — the segment alone
-        # can't distinguish them (_SEG_ITYPE defaults to OPTION). A row with
-        # no strike/option_type in an F&O segment is a future, not an option.
-        if instrument_type == InstrumentType.OPTION and (option_type is None or strike is None):
-            instrument_type = InstrumentType.FUTURE
 
         expiry = None
         expiry_raw = row.get("expiry")

@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from typing import Any, Callable
 
 from infrastructure.message_bus.log import MessageLog
+from infrastructure.observability.metrics import metrics
 
 MessageHandler = Callable[[Any], Any]
 
@@ -77,6 +78,7 @@ class MessageBus:
         self._inflight += 1
         try:
             self.metrics.messages_published += 1
+            metrics.orders_submitted.labels(mode="live").inc()  # approximate
             if self._message_log is not None:
                 self._message_log.append(message)
             for sub in list(self._subscribers.get(type(message), ())):

@@ -5,8 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
-from application.execution.execution_engine import ExecutionEngine
-from application.oms.order_manager import OrderManager
+from application.execution.execution_engine import ExecutionEngine, _TradingCacheStore
 from application.oms.position_manager import PositionManager
 from application.oms.trading_cache import TradingCache
 from application.risk.risk_manager import RiskManager
@@ -61,7 +60,7 @@ class RuntimeFactory:
         bus_cfg = config.components.message_bus
         if bus_cfg.persistent_log:
             from pathlib import Path
-            db_path = Path(config.components.data.datalake_path) / "message_log.sqlite"
+            db_path = Path(bus_cfg.persistent_log_path)
             db_path.parent.mkdir(parents=True, exist_ok=True)
             message_log = SQLiteMessageLog(db_path)
         else:
@@ -79,7 +78,7 @@ class RuntimeFactory:
         fill_source = resolve_fill_source(config.environment, broker_adapter=adapter)
 
         cache = TradingCache()
-        order_manager = OrderManager(cache)
+        order_store = _TradingCacheStore(cache)
         position_manager = PositionManager(cache)
         risk = _risk_from_config(config.components.risk)
         idem = _EngineIdempotency(IdempotencyGuard())
@@ -88,9 +87,9 @@ class RuntimeFactory:
             fill_source=fill_source,
             risk_manager=risk,
             idempotency_guard=idem,
-            order_manager=order_manager,
-            position_manager=position_manager,
-            trading_cache=cache,
+            order_store=order_store,
+            position_store=cache,
+            quote_store=cache,
             message_bus=bus,
             clock=clock,
             audit_sink=AuditSink(),

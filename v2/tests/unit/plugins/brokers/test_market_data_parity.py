@@ -78,6 +78,50 @@ def test_upstox_to_ltp_uses_response_key() -> None:
     assert price.value == Decimal("1272.2")
 
 
+def test_upstox_extract_row_falls_back_when_native_key_does_not_match() -> None:
+    """Regression: response_key() only guesses right for equities.
+
+    For futures/options/indices, Upstox's real row key is its own native
+    trading-symbol (e.g. "MCX_FO:CRUDEOILM26SEP11200CE" — date+strike+right
+    glued with no separators), which response_key()'s naive derivation from
+    the canonical InstrumentId cannot reconstruct. Confirmed live against
+    the real Upstox API: this silently returned ltp=0/empty depth for every
+    non-equity instrument before the _extract_row single-row fallback fix.
+    """
+    wire = UpstoxWire()
+    iid = InstrumentId.parse("MCX:CRUDEOILM:20260917:11200:CE")
+    wire.register_key(iid, "MCX_FO|12345")
+    # Real API row key does NOT match response_key()'s guess for this iid.
+    native = {
+        "status": "success",
+        "data": {
+            "MCX_FO:CRUDEOILM26SEP11200CE": {
+                "last_price": 42.5,
+                "depth": {
+                    "buy": [{"price": 42.0, "quantity": 10}],
+                    "sell": [{"price": 43.0, "quantity": 5}],
+                },
+            }
+        },
+    }
+    assert wire.response_key(iid) != "MCX_FO:CRUDEOILM26SEP11200CE"
+    assert wire.to_ltp(native, instrument_id=iid).value == Decimal("42.5")
+    depth = wire.to_depth(native, instrument_id=iid)
+    assert len(depth.bids) == 1
+    assert len(depth.asks) == 1
+    assert depth.bids[0].price.value == Decimal("42.0")
+
+
+def test_upstox_extract_row_stays_inert_for_ws_tick_shape() -> None:
+    """A WS tick payload has no ``data`` wrapper — the row's own fields are
+    top-level. _extract_row must not misfire and treat the whole tick as a
+    single-key wrapper (it has many fields, so len(data) == 1 never holds)."""
+    wire = UpstoxWire()
+    iid = InstrumentId.parse("NSE:RELIANCE")
+    tick_row = {"last_price": 1280.0, "symbol": "RELIANCE", "volume": 100, "oi": 0}
+    assert wire.to_ltp(tick_row, instrument_id=iid).value == Decimal("1280.0")
+
+
 def test_upstox_get_ltp_end_to_end() -> None:
     transport = _FakeTransport(
         {
@@ -189,7 +233,7 @@ class _FakeStreaming:
         self.calls: list[tuple[InstrumentId, Any]] = []
 
     def stream_depth(
-        self, instrument_id: InstrumentId, on_depth: Any = None
+        self, instrument_id: InstrumentId, on_depth: Any = None, *, levels: int = 20
     ) -> MarketDepth | None:
         self.calls.append((instrument_id, on_depth))
         return MarketDepth(

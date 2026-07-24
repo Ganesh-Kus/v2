@@ -2,6 +2,6 @@
 
 from infrastructure.observability.audit import AuditSink
 from infrastructure.observability.health import ComponentHealth, HealthRegistry
-from infrastructure.observability.metrics import Metrics
+from infrastructure.observability.metrics import MetricsRegistry, metrics
 
-__all__ = ["AuditSink", "ComponentHealth", "HealthRegistry", "Metrics"]
+__all__ = ["AuditSink", "ComponentHealth", "HealthRegistry", "MetricsRegistry", "metrics"]

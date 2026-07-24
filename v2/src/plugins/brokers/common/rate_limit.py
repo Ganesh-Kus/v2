@@ -24,9 +24,9 @@ DHAN_RATE_LIMITS: dict[str, dict[str, float | tuple[tuple[int, float], ...]]] = 
         "extra_windows": ((250, 60.0), (7000, 86400.0)),
     },
     "quotes": {
-        "sustained_rps": 10.0,
-        "burst_rps": 20.0,
-        "min_interval_ms": 100,
+        "sustained_rps": 1.0,
+        "burst_rps": 2.0,
+        "min_interval_ms": 1000,
         "cooldown_on_429_s": 130,
     },
     "historical": {

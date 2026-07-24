@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from domain.entities import Instrument, Order, Position, Quote
@@ -55,7 +55,7 @@ class PaperConnection(ConnectionLiveness):
             ask=Price(value=ask),
             bid_size=Quantity(value=Decimal("100")),
             ask_size=Quantity(value=Decimal("100")),
-            timestamp=datetime.now(),
+            timestamp=datetime.now(UTC),
         )
 
     def require_connected(self) -> None:

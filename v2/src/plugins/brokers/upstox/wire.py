@@ -134,20 +134,59 @@ class UpstoxWire:
             return canonical
         raise MappingError(f"no canonical instrument for Upstox instrument_key={raw_id!r}")
 
-    def response_key(self, instrument_id: InstrumentId) -> str:
-        """Upstox quote/ltp responses are keyed by ``EXCHANGE:SYMBOL`` (colon),
+    def reverse_instrument_key(self, instrument_key: str) -> InstrumentId | None:
+        """Non-raising variant of :meth:`_canon_iid` for WS tick dispatch.
 
-        not by the ``instrument_key`` (``EXCHANGE|ISIN``). Derive it from the
-        canonical InstrumentId so lookups hit the right row.
+        A live feed can carry a key for an instrument the local master hasn't
+        loaded (or a segment not yet registered) — the caller (streaming
+        adapter) should skip that tick, not crash the whole connection.
+        """
+        return self._resolver.reverse("instrument_key", instrument_key)
+
+    def response_key(self, instrument_id: InstrumentId) -> str:
+        """Best-effort ``EXCHANGE:SYMBOL`` guess for Upstox quote/ltp rows.
+
+        This only matches for equities, where the canonical symbol and
+        Upstox's native trading-symbol happen to coincide. For futures/
+        options/indices, Upstox's real row key is its own native
+        trading-symbol (e.g. ``"MCX_FO:CRUDEOILM26SEP11200CE"``, glued
+        date+strike+right with no separators) which is NOT reliably
+        reconstructible from the canonical InstrumentId — see
+        ``_extract_row`` for how the mismatch case is actually handled.
         """
         exchange = instrument_id.value.split(":")[0] if ":" in instrument_id.value else "NSE"
         symbol = instrument_id.value.split(":", 1)[1] if ":" in instrument_id.value else instrument_id.value
         return f"{_UPSTOX_SEGMENT.get(exchange, 'NSE_EQ')}:{symbol}"
 
-    def to_quote(self, native: Mapping[str, Any], *, instrument_id: InstrumentId) -> Quote:
-        key = self.response_key(instrument_id)
+    def _extract_row(self, native: Mapping[str, Any], instrument_id: InstrumentId) -> Mapping[str, Any]:
+        """Extract this instrument's row from a REST quote/ltp/depth response.
+
+        Upstox nests the row under ``data`` keyed by ITS OWN native
+        trading-symbol, which ``response_key()`` can only guess correctly for
+        equities (see its docstring). Rather than trust that guess, mirror
+        the proven legacy approach (``UpstoxDomainMapper.to_quote``): every
+        v2 call site here requests exactly one ``instrument_key``, so a
+        single-instrument response always has exactly one row in ``data`` —
+        take it regardless of what its native key string looks like.
+
+        A WS tick payload has no ``data`` wrapper at all (the row's own
+        fields are top-level), so ``data`` here is just ``native`` itself —
+        real rows have many fields, so the ``len(data) == 1`` branch never
+        misfires on that shape; it falls straight to the last line, which is
+        already the correct row.
+        """
         data = native.get("data", native)
-        row = data[key] if isinstance(data, Mapping) and key in data else data
+        if not isinstance(data, Mapping):
+            return {}
+        key = self.response_key(instrument_id)
+        if key in data:
+            return data[key]
+        if len(data) == 1:
+            return next(iter(data.values()))
+        return data
+
+    def to_quote(self, native: Mapping[str, Any], *, instrument_id: InstrumentId) -> Quote:
+        row = self._extract_row(native, instrument_id)
         depth = row.get("depth", {}) if isinstance(row, Mapping) else {}
         buys = depth.get("buy") or [{"price": row.get("last_price", 0), "quantity": 0}]
         sells = depth.get("sell") or [{"price": row.get("last_price", 0), "quantity": 0}]
@@ -163,15 +202,11 @@ class UpstoxWire:
         )
 
     def to_ltp(self, native: Mapping[str, Any], *, instrument_id: InstrumentId) -> Price:
-        key = self.response_key(instrument_id)
-        data = native.get("data", native)
-        row = data[key] if isinstance(data, Mapping) and key in data else data
+        row = self._extract_row(native, instrument_id)
         return Price(value=Decimal(str(row.get("last_price", row.get("ltp", 0)))))
 
     def to_depth(self, native: Mapping[str, Any], *, instrument_id: InstrumentId) -> MarketDepth:
-        key = self.response_key(instrument_id)
-        data = native.get("data", native)
-        row = data[key] if isinstance(data, Mapping) and key in data else data
+        row = self._extract_row(native, instrument_id)
         depth = row.get("depth", row)
         bids = tuple(
             DepthLevel(

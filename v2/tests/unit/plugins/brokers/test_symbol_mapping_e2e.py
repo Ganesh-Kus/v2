@@ -115,13 +115,22 @@ class TestDhanEndToEnd:
 
 
 # ── Upstox: real complete.json.gz row shape ──────────────────────────────────
+#
+# instrument_type vocabulary verified against the live download
+# (assets.upstox.com/market-quote/instruments/exchange/complete.json.gz):
+# equity rows use "EQ", F&O rows use "FUT"/"CE"/"PE" — CE/PE double as both
+# the instrument type AND the option right, there is no separate
+# "option_type" field on real rows (previously fabricated here as OPTIDX/
+# FUTIDX/option_type, which is Dhan's CSV vocabulary and never matches what
+# Upstox actually sends — see plugins/brokers/upstox/adapters/instruments.py
+# _ITYPE_MAP / _OPTION_RIGHT_MAP for the real mapping).
 
 UPSTOX_E2E_ROWS = [
     {
         "instrument_key": "NSE_EQ|INE002A01018",
         "segment": "NSE_EQ",
         "symbol": "RELIANCE",
-        "instrument_type": "EQUITY",
+        "instrument_type": "EQ",
         "lot_size": 1,
         "tick_size": 0.05,
     },
@@ -129,7 +138,7 @@ UPSTOX_E2E_ROWS = [
         "instrument_key": "NSE_FO|44321",
         "segment": "NSE_FO",
         "symbol": "NIFTY 30 JUL 2026 FUT",
-        "instrument_type": "FUTIDX",
+        "instrument_type": "FUT",
         "underlying_symbol": "NIFTY",
         "expiry": "2026-07-30",
         "lot_size": 50,
@@ -139,11 +148,10 @@ UPSTOX_E2E_ROWS = [
         "instrument_key": "NSE_FO|98765",
         "segment": "NSE_FO",
         "symbol": "NIFTY 30 JUL 2026 24000 CE",
-        "instrument_type": "OPTIDX",
+        "instrument_type": "CE",
         "underlying_symbol": "NIFTY",
         "expiry": "2026-07-30",
         "strike_price": 24000,
-        "option_type": "CE",
         "lot_size": 50,
         "tick_size": 0.05,
     },

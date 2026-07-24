@@ -145,6 +145,15 @@ class DhanWire:
         """Atomic bulk load — see InMemoryInstrumentResolver.load_from_rows."""
         self._resolver.load_from_rows(rows, source=source)
 
+    def reverse_security_id(self, security_id: str) -> InstrumentId | None:
+        """Non-raising variant of :meth:`_canon_iid` for WS tick dispatch.
+
+        A live depth feed carries a Dhan ``security_id`` that the
+        local instrument master may not have loaded — the caller
+        should skip that tick, not crash the connection.
+        """
+        return self._resolver.reverse("security_id", security_id)
+
     def _canon_iid(self, raw_id: str) -> InstrumentId:
         """Resolve raw Dhan securityId to canonical EXCHANGE:SYMBOL InstrumentId.
 
@@ -194,9 +203,11 @@ class DhanWire:
         )
 
     def to_ltp(self, native: Mapping[str, Any], *, instrument_id: InstrumentId) -> Price:
+        seg = self.get_segment(instrument_id)
         sec = self.security_id(instrument_id)
         raw = native.get("data", native)
-        row = raw[sec] if isinstance(raw, Mapping) and sec in raw else raw
+        segment_data = raw.get(seg, {}) if isinstance(raw, Mapping) else {}
+        row = segment_data.get(sec, {}) if isinstance(segment_data, Mapping) else {}
         return Price(value=Decimal(str(row.get("ltp", row.get("last_price", 0)))))
 
     def to_depth(self, native: Mapping[str, Any], *, instrument_id: InstrumentId) -> MarketDepth:
@@ -312,3 +323,65 @@ class DhanWire:
             margin=Money(amount=Decimal(str(row.get("utilizedMargin", 0))), currency="INR"),
             equity=cash,
         )
+
+    def to_super_order(self, body: Mapping[str, Any]) -> dict[str, Any]:
+        """Build Dhan ``/super/orders`` payload from a caller dict.
+
+        Required keys: instrument_id (InstrumentId), transaction_type, quantity,
+        price, target_price, stop_loss_price. Optional: order_type, product_type,
+        trailing_jump, correlation_id.
+        """
+        instrument_id = body["instrument_id"]
+        if not isinstance(instrument_id, InstrumentId):
+            raise TypeError("to_super_order requires instrument_id: InstrumentId")
+        payload: dict[str, Any] = {
+            "dhanClientId": self.client_id,
+            "exchangeSegment": self.get_segment(instrument_id),
+            "securityId": self.security_id(instrument_id),
+            "transactionType": str(body["transaction_type"]).upper(),
+            "orderType": str(body.get("order_type", "LIMIT")).upper(),
+            "productType": str(body.get("product_type", "INTRADAY")).upper(),
+            "validity": "DAY",
+            "quantity": int(body["quantity"]),
+            "price": float(body["price"]),
+            "targetPrice": float(body["target_price"]),
+            "stopLossPrice": float(body["stop_loss_price"]),
+            "trailingJump": float(body.get("trailing_jump", 0)),
+        }
+        if body.get("correlation_id"):
+            payload["correlationId"] = str(body["correlation_id"])
+        return payload
+
+    def to_forever(self, body: Mapping[str, Any]) -> dict[str, Any]:
+        """Build Dhan ``/forever/orders`` payload from a caller dict.
+
+        Required keys: instrument_id, order_flag (SINGLE|OCO), transaction_type,
+        quantity, price, trigger_price. Optional product/order/validity + OCO legs.
+        """
+        instrument_id = body["instrument_id"]
+        if not isinstance(instrument_id, InstrumentId):
+            raise TypeError("to_forever requires instrument_id: InstrumentId")
+        order_flag = str(body.get("order_flag", "SINGLE")).upper()
+        payload: dict[str, Any] = {
+            "dhanClientId": self.client_id,
+            "exchangeSegment": self.get_segment(instrument_id),
+            "securityId": self.security_id(instrument_id),
+            "orderFlag": order_flag,
+            "transactionType": str(body["transaction_type"]).upper(),
+            "productType": str(body.get("product_type", "CNC")).upper(),
+            "orderType": str(body.get("order_type", "LIMIT")).upper(),
+            "validity": str(body.get("validity", "DAY")).upper(),
+            "quantity": int(body["quantity"]),
+            "price": float(body["price"]),
+            "triggerPrice": float(body["trigger_price"]),
+        }
+        if order_flag == "OCO":
+            if body.get("price1") is not None:
+                payload["price1"] = float(body["price1"])
+            if body.get("trigger_price1") is not None:
+                payload["triggerPrice1"] = float(body["trigger_price1"])
+            if body.get("quantity1") is not None:
+                payload["quantity1"] = int(body["quantity1"])
+        if body.get("correlation_id"):
+            payload["correlationId"] = str(body["correlation_id"])
+        return payload

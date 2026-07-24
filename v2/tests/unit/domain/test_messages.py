@@ -47,6 +47,7 @@ from domain.events import (
     ReplayCompleted,
     ReplayStarted,
     RiskAlert,
+    RiskCheckEvent,
     RiskCheckResult,
     RiskMessage,
     RiskRejected,
@@ -337,13 +338,24 @@ class TestPnLUpdated:
 # Risk Messages
 # ---------------------------------------------------------------------------
 
-class TestRiskCheckResult:
+class TestRiskCheckEvent:
     def test_inherits_message(self) -> None:
-        rcr = RiskCheckResult(timestamp=_ts(), approved=True, reason="", max_quantity=_qty("100"), max_notional=_price("1000000"))
+        rcr = RiskCheckEvent(timestamp=_ts(), approved=True, reason="", max_quantity=_qty("100"), max_notional=_price("1000000"))
         assert isinstance(rcr, RiskMessage)
 
     def test_frozen(self) -> None:
-        rcr = RiskCheckResult(timestamp=_ts(), approved=True, reason="", max_quantity=_qty("100"), max_notional=_price("1000000"))
+        rcr = RiskCheckEvent(timestamp=_ts(), approved=True, reason="", max_quantity=_qty("100"), max_notional=_price("1000000"))
+        with pytest.raises(Exception):
+            rcr.approved = False  # type: ignore[misc]
+
+
+class TestRiskCheckResultDTO:
+    def test_dto_not_message(self) -> None:
+        rcr = RiskCheckResult(approved=True, reason="", max_quantity=_qty("100"), max_notional=_price("1000000"))
+        assert not isinstance(rcr, Message)
+
+    def test_dto_frozen(self) -> None:
+        rcr = RiskCheckResult(approved=True, reason="", max_quantity=_qty("100"), max_notional=_price("1000000"))
         with pytest.raises(Exception):
             rcr.approved = False  # type: ignore[misc]
 
@@ -586,7 +598,7 @@ class TestHierarchy:
             assert issubclass(cls, Message)
 
     def test_all_risk_messages_inherit_risk_message(self) -> None:
-        for cls in (RiskCheckResult, RiskRejected, RiskAlert, AutoFlattenOrder):
+        for cls in (RiskCheckEvent, RiskRejected, RiskAlert, AutoFlattenOrder):
             assert issubclass(cls, RiskMessage)
             assert issubclass(cls, Message)
 

@@ -7,6 +7,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 
+from domain.value_objects import InstrumentId
 from plugins.brokers.common.ws_reconnect import ReconnectConfig
 from plugins.brokers.upstox.adapters.streaming import UpstoxStreamingAdapter
 from plugins.brokers.upstox.wire import UpstoxWire
@@ -41,11 +42,15 @@ def _make_adapter(
             return FakeWs()
 
         ws_factory = _ws_factory
-    return UpstoxStreamingAdapter(
+    adapter = UpstoxStreamingAdapter(
         wire=wire,
         ws_factory=ws_factory,
         reconnect_config=reconnect_config,
     )
+    # Real _ensure_ws() now makes a REST authorize call before connecting —
+    # stub it out so these reconnect-machinery tests stay network-free.
+    adapter._authorize_ws_url = lambda: "wss://fake.test/authorized"
+    return adapter
 
 
 class TestUpstoxStreamingReconnect:
@@ -97,6 +102,22 @@ class TestUpstoxStreamingReconnect:
         payload = json.loads(ws.sent[0])
         assert payload["method"] == "sub"
         assert "NSE_EQ|INE001A0001" in payload["data"]["instrumentKeys"]
+
+    def test_replay_subscriptions_preserves_depth_mode(self) -> None:
+        """Regression: reconnect replay must resubscribe depth at the SAME
+        mode it originally used — a depth_30 (full_d30) subscriber must not
+        silently downgrade to full mode after a reconnect."""
+        adapter = _make_adapter()
+        ws = FakeWs()
+        adapter._ws = ws
+        adapter.stream_depth(InstrumentId.parse("NSE:RELIANCE"), levels=30)
+        ws.sent.clear()  # discard the initial subscribe from stream_depth() itself
+
+        adapter._replay_subscriptions()
+
+        assert len(ws.sent) == 1
+        payload = json.loads(ws.sent[0])
+        assert payload["data"]["mode"] == "full_d30"
 
     def test_replay_subscriptions_resends_order_sub(self) -> None:
         adapter = _make_adapter()

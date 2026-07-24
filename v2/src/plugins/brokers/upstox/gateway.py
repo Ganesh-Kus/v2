@@ -16,7 +16,7 @@ from plugins.brokers.common.transport import BaseTransport
 from plugins.brokers.upstox.auth import UpstoxTokenManager
 from plugins.brokers.upstox.config import UpstoxConfig
 from plugins.brokers.upstox.connection import UpstoxConnection
-from plugins.brokers.upstox.extensions import UpstoxDepth20Extension, UpstoxDepth200Extension
+from plugins.brokers.upstox.extensions import UpstoxDepth20Extension, UpstoxDepth30Extension
 
 UPSTOX_CAPABILITIES = BrokerCapabilities(
     supports_market_order=True,
@@ -39,15 +39,20 @@ class UpstoxGateway:
         config: UpstoxConfig | None = None,
         transport: BaseTransport | None = None,
         token_manager: UpstoxTokenManager | None = None,
+        ws_factory: Callable[[str], Any] | None = None,
     ) -> None:
         self.connection = UpstoxConnection(
             config=config,
             transport=transport,
             token_manager=token_manager,
+            ws_factory=ws_factory,
         )
         self.extensions = BrokerExtensions(
+            # Upstox has no distinct 200-level depth product (unlike Dhan).
+            # Its real second depth tier is 30-level L3 via a distinct
+            # mode="full_d30" feed (NSE-only) — see UpstoxDepth30Extension.
             UpstoxDepth20Extension(_streaming=self.connection.streaming),
-            UpstoxDepth200Extension(_streaming=self.connection.streaming),
+            UpstoxDepth30Extension(_streaming=self.connection.streaming),
         )
 
     def extension(self, ext_type: type) -> Any:
@@ -109,12 +114,12 @@ class UpstoxGateway:
         return self.connection.market_data.get_history(instrument_id, timeframe, start, end)
 
     def place_order(self, command: PlaceOrderCommand) -> OrderId:
-        self.ensure_fresh()
         if not self.connection.config.allow_live_orders:
             raise RuntimeError(
                 "Live orders disabled; set UpstoxConfig.allow_live_orders=True "
                 "(env UPSTOX_ALLOW_LIVE_ORDERS=true) to enable"
             )
+        self.ensure_fresh()
         return self.connection.orders.place_order(command)
 
     def submit_order(self, command: PlaceOrderCommand) -> OrderId:

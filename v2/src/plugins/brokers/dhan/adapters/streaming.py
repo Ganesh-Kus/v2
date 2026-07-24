@@ -48,13 +48,19 @@ class DhanStreamingAdapter:
         self._reconnect_manager = WsReconnectManager(reconnect_config)
 
     def stream_depth(
-        self, instrument_id: InstrumentId, on_depth: OnDepth | None = None
+        self, instrument_id: InstrumentId, on_depth: OnDepth | None = None, *, levels: int = 20
     ) -> MarketDepth | None:
         """Subscribe to 20/200-level depth for *instrument_id*.
 
         Dhan's quote feed packet already carries ``depth.{buy,sell}``, so the
         same WS subscription serves both quote and depth. Returns the most
         recently cached depth (or ``None`` until the first packet arrives).
+
+        ``levels`` is accepted for interface parity with
+        ``BaseDepthExtension.full_depth()`` (which now passes it uniformly
+        for every broker) but not yet used to pick a distinct Dhan
+        subscription — both DhanDepth20Extension and DhanDepth200Extension
+        currently share this one ``RequestCode: 15`` feed.
         """
         self._depth_subs[instrument_id.value] = on_depth
         self._ensure_ws()

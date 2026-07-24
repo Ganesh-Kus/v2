@@ -22,6 +22,23 @@ class RateLimitExceeded(RuntimeError, RateLimitError):
     """HTTP 429 or local bucket exhaustion."""
 
 
+def default_circuit_breaker_config() -> CircuitBreakerConfig:
+    """Shared broker-transport circuit-breaker defaults (Dhan/Upstox)."""
+    return CircuitBreakerConfig(failure_threshold=5, recovery_timeout=30.0, success_threshold=2)
+
+
+def default_retry_config() -> RetryConfig:
+    """Shared broker-transport retry defaults (Dhan/Upstox)."""
+    return RetryConfig(
+        max_retries=3,
+        base_delay=0.5,
+        max_delay=10.0,
+        exponential_base=2.0,
+        jitter=True,
+        retryable_status=(429, 500, 502, 503, 504),
+    )
+
+
 @runtime_checkable
 class BaseTransport(Protocol):
     def get(self, path: str, **kwargs: Any) -> Any: ...

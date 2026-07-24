@@ -18,6 +18,7 @@ from plugins.brokers.dhan.auth import DhanTokenManager
 from plugins.brokers.dhan.config import DhanConfig
 from plugins.brokers.dhan.connection import DhanConnection
 from plugins.brokers.dhan.extensions import DhanDepth20Extension, DhanDepth200Extension
+from plugins.brokers.dhan.adapters.depth_feed import DhanDepthFeedAdapter
 
 DHAN_CAPABILITIES = BrokerCapabilities(
     supports_market_order=True,
@@ -49,8 +50,8 @@ class DhanGateway:
             ws_factory=ws_factory,
         )
         self.extensions = BrokerExtensions(
-            DhanDepth20Extension(_streaming=self.connection.streaming),
-            DhanDepth200Extension(_streaming=self.connection.streaming),
+            DhanDepth20Extension(_streaming=self.connection.depth_20),
+            DhanDepth200Extension(_streaming=self.connection.depth_200),
         )
 
     def extension(self, ext_type: type) -> Any:
@@ -112,12 +113,12 @@ class DhanGateway:
         return self.connection.market_data.get_history(instrument_id, timeframe, start, end)
 
     def place_order(self, command: PlaceOrderCommand) -> OrderId:
-        self.ensure_fresh()
         if not self.connection.config.allow_live_orders:
             raise RuntimeError(
                 "Live orders disabled; set DhanConfig.allow_live_orders=True "
                 "(env DHAN_ALLOW_LIVE_ORDERS=true) to enable"
             )
+        self.ensure_fresh()
         return self.connection.orders.place_order(command)
 
     def submit_order(self, command: PlaceOrderCommand) -> OrderId:
@@ -146,6 +147,115 @@ class DhanGateway:
 
     def get_balance(self) -> Account:
         return self.get_funds()
+
+    # ── Options surface (broker-specific; not on BrokerAdapter protocol) ──
+
+    def expiry_list(self, instrument_id: InstrumentId) -> list[str]:
+        self.ensure_fresh()
+        return self.connection.options.get_expiries(instrument_id)
+
+    def option_chain(self, instrument_id: InstrumentId, expiry: str) -> dict[str, Any]:
+        self.ensure_fresh()
+        return self.connection.options.get_option_chain(instrument_id, expiry)
+
+    def expired_options_data(
+        self,
+        instrument_id: InstrumentId,
+        expiry_flag: str,
+        expiry_code: int,
+        strike: str,
+        option_type: str,
+        from_date: str,
+        to_date: str,
+        required_data: list[str] | None = None,
+        interval: int | None = None,
+    ) -> dict[str, Any]:
+        self.ensure_fresh()
+        return self.connection.options.get_expired_options_data(
+            instrument_id,
+            expiry_flag,
+            expiry_code,
+            strike,
+            option_type,
+            from_date,
+            to_date,
+            required_data=required_data,
+            interval=interval,
+        )
+
+    # ── Advanced orders / kill switch (broker-specific) ───────────────────
+
+    def _require_live_orders(self) -> None:
+        if not self.connection.config.allow_live_orders:
+            raise RuntimeError(
+                "Live orders disabled; set DhanConfig.allow_live_orders=True "
+                "(env DHAN_ALLOW_LIVE_ORDERS=true) to enable"
+            )
+
+    def place_slice_order(self, command: PlaceOrderCommand) -> Any:
+        self._require_live_orders()
+        self.ensure_fresh()
+        return self.connection.orders.place_slice_order(command)
+
+    def place_super_order(self, body: dict[str, Any]) -> Any:
+        self._require_live_orders()
+        self.ensure_fresh()
+        return self.connection.orders.place_super_order(body)
+
+    def get_super_order_list(self) -> list[Any]:
+        return self.connection.orders.get_super_order_list()
+
+    def cancel_super_order(self, order_id: str, leg_name: str = "ENTRY") -> Any:
+        self._require_live_orders()
+        return self.connection.orders.cancel_super_order(order_id, leg_name)
+
+    def place_forever(self, body: dict[str, Any]) -> Any:
+        self._require_live_orders()
+        self.ensure_fresh()
+        return self.connection.orders.place_forever(body)
+
+    def modify_forever(self, order_id: str, body: dict[str, Any]) -> Any:
+        self._require_live_orders()
+        self.ensure_fresh()
+        return self.connection.orders.modify_forever(order_id, body)
+
+    def cancel_forever(self, order_id: str) -> Any:
+        self._require_live_orders()
+        return self.connection.orders.cancel_forever(order_id)
+
+    def get_forever(self) -> list[Any]:
+        return self.connection.orders.get_forever()
+
+    def kill_switch(self, enable: bool = True) -> dict[str, Any]:
+        """Broker-side kill switch (HTTP). Distinct from ExecutionEngine.trip_kill_switch."""
+        self._require_live_orders()
+        return self.connection.orders.kill_switch(enable)
+
+    def status_kill_switch(self) -> dict[str, Any]:
+        return self.connection.orders.status_kill_switch()
+
+    # ── Safety + portfolio extras ─────────────────────────────────────────
+
+    def margin_calculator(self, body: dict[str, Any]) -> dict[str, Any]:
+        self.ensure_fresh()
+        return self.connection.portfolio.get_margin_requirement(body)
+
+    def fund_limits(self) -> dict[str, Any]:
+        return self.connection.portfolio.get_fund_limits()
+
+    def ledger(self, from_date: str, to_date: str) -> list[dict[str, Any]]:
+        return self.connection.portfolio.get_ledger(from_date, to_date)
+
+    def trade_book(self) -> list[dict[str, Any]]:
+        return self.connection.portfolio.get_trade_book()
+
+    def convert_position(self, body: dict[str, Any]) -> dict[str, Any]:
+        self._require_live_orders()
+        self.ensure_fresh()
+        return self.connection.portfolio.convert_position(body)
+
+    def profile(self) -> dict[str, Any]:
+        return self.connection.portfolio.get_profile()
 
     def load_instruments(self) -> None:
         self.connection.load_instruments()

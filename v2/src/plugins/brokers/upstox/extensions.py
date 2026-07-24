@@ -1,91 +1,48 @@
 """Upstox-specific broker extensions for v2 gateway.
 
 Concrete extensions registered on ``UpstoxGateway.extensions``:
-- ``UpstoxDepth20Extension`` — 20-level depth via WebSocket
-- ``UpstoxDepth200Extension`` — 200-level depth via WebSocket
+- ``UpstoxDepth20Extension`` — depth via WebSocket ``mode="full"``
+- ``UpstoxDepth30Extension`` — genuine 30-level L3 depth via WebSocket
+  ``mode="full_d30"``, NSE-only. Ported from legacy's
+  ``UpstoxDepth30Extension`` (``src/brokers/providers/upstox/extensions/
+  depth.py``) — confirmed against the live API that Upstox's real second
+  depth tier is 30-level via ``full_d30``, not a 200-level product.
 
-These are plain objects looked up via ``gateway.extension(UpstoxDepth20Extension)``.
+Looked up via ``gateway.extension(UpstoxDepth20Extension)``. Shared behavior
+lives in ``common.extensions.BaseDepthExtension``.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable
+from typing import ClassVar
 
-from domain.entities import MarketDepth
+from domain.enums import ExchangeId
 from domain.value_objects import InstrumentId
+from plugins.brokers.common.extensions import BaseDepthExtension
 
-if TYPE_CHECKING:
-    from plugins.brokers.upstox.adapters.streaming import UpstoxStreamingAdapter
+# Mirrors legacy's nse_eligible_segments() — Upstox's full_d30 (30-level L3)
+# feed is documented NSE-only; MCX/BSE instruments don't support it.
+_NSE_ELIGIBLE_FOR_DEPTH30 = frozenset({ExchangeId.NSE, ExchangeId.NFO, ExchangeId.IDX})
 
 
-@dataclass
-class UpstoxDepth20Extension:
-    """20-level market depth via Upstox WebSocket feed.
+class UpstoxDepth20Extension(BaseDepthExtension):
+    """Market depth via Upstox WebSocket feed (``mode="full"``)."""
 
-    Registered on the UpstoxGateway extensions registry so callers can do::
+    _level_name: ClassVar[str] = "depth_20"
+    _broker_name: ClassVar[str] = "upstox"
+    _levels: ClassVar[int] = 20
 
-        ext = gateway.extension(UpstoxDepth20Extension)
-        ext.full_depth(instrument_id, on_depth=callback)
 
-    Delegates the live subscription to the gateway's streaming adapter, which
-    reuses Upstox's quote feed (it already carries ``depth.{buy,sell}``).
+class UpstoxDepth30Extension(BaseDepthExtension):
+    """30-level L3 market depth via Upstox WebSocket feed (``mode="full_d30"``).
+
+    NSE-only per Upstox's real API — see :meth:`is_available_for`.
     """
 
-    _streaming: "UpstoxStreamingAdapter | None" = field(default=None, repr=False)
+    _level_name: ClassVar[str] = "depth_30"
+    _broker_name: ClassVar[str] = "upstox"
+    _levels: ClassVar[int] = 30
 
-    @property
-    def name(self) -> str:
-        return "depth_20"
-
-    @property
-    def broker(self) -> str:
-        return "upstox"
-
-    def full_depth(
-        self,
-        instrument_id: InstrumentId,
-        on_depth: Callable[[MarketDepth], None] | None = None,
-    ) -> MarketDepth | None:
-        """Subscribe to 20-level depth for *instrument_id*.
-
-        Returns the most recently cached depth (or ``None`` until the first
-        packet arrives). The *on_depth* callback fires on each depth packet.
-        """
-        if self._streaming is None:
-            return None
-        return self._streaming.stream_depth(instrument_id, on_depth=on_depth)
-
-    def __repr__(self) -> str:
-        return "UpstoxDepth20Extension(broker='upstox')"
-
-
-@dataclass
-class UpstoxDepth200Extension:
-    """200-level market depth via Upstox WebSocket feed.
-
-    Same shape as :class:`UpstoxDepth20Extension` but for 200 levels.
-    """
-
-    _streaming: "UpstoxStreamingAdapter | None" = field(default=None, repr=False)
-
-    @property
-    def name(self) -> str:
-        return "depth_200"
-
-    @property
-    def broker(self) -> str:
-        return "upstox"
-
-    def full_depth(
-        self,
-        instrument_id: InstrumentId,
-        on_depth: Callable[[MarketDepth], None] | None = None,
-    ) -> MarketDepth | None:
-        """Subscribe to 200-level depth for *instrument_id*."""
-        if self._streaming is None:
-            return None
-        return self._streaming.stream_depth(instrument_id, on_depth=on_depth)
-
-    def __repr__(self) -> str:
-        return "UpstoxDepth200Extension(broker='upstox')"
+    def is_available_for(self, instrument_id: InstrumentId) -> bool:
+        """NSE-eligible segments only — mirrors legacy's real API restriction."""
+        return instrument_id.exchange in _NSE_ELIGIBLE_FOR_DEPTH30

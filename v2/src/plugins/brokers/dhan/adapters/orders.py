@@ -3,16 +3,13 @@
 from __future__ import annotations
 
 import logging
-import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from domain.commands import PlaceOrderCommand
 from domain.entities import Order
-from domain.enums import OrderStatus
 from domain.value_objects import OrderId
-from plugins.brokers.common.idempotency import IdempotencyCache
+from plugins.brokers.common.base_orders import BaseOrdersAdapter
 from plugins.brokers.dhan.wire import DhanWire
-from shared.errors import MappingError
 
 if TYPE_CHECKING:
     from plugins.brokers.common.transport import BaseTransport
@@ -20,90 +17,87 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class DhanOrdersAdapter:
+class DhanOrdersAdapter(BaseOrdersAdapter):
     def __init__(self, transport: BaseTransport, wire: DhanWire) -> None:
-        self._transport = transport
+        super().__init__(transport)
         self._wire = wire
-        self._cache: dict[str, Order] = {}
-        self._idempotency = IdempotencyCache()
 
-    def place_order(self, command: PlaceOrderCommand) -> OrderId:
-        cid = str(command.correlation_id.value)
-        cached = self._idempotency.get(cid)
-        if cached is not None:
-            return OrderId(value=cached)
-        if not self._idempotency.reserve(cid):
-            # Another caller is placing with the same cid — wait for it.
-            for _ in range(50):
-                cached = self._idempotency.get(cid)
-                if cached is not None:
-                    return OrderId(value=cached)
-                time.sleep(0.1)
-        post_sent = False
-        try:
-            body = self._wire.from_place_command(command)
-            ack = self._transport.post("/orders", json=body)
-            post_sent = True
-            oid = self._wire.to_order_id(ack)
-        except Exception:
-            # Only release the reservation when the POST was never sent.
-            # If POST succeeded but parsing raised, the order may exist on the
-            # broker — clearing would allow a duplicate on retry.
-            if not post_sent:
-                self._idempotency.clear_reservation(cid)
-            raise
-        if post_sent:
-            self._idempotency.commit(cid, oid.value)
-        order = Order(
-            order_id=oid,
-            instrument_id=command.instrument_id,
-            side=command.side,
-            order_type=command.order_type,
-            quantity=command.quantity,
-            price=command.price,
-            time_in_force=command.time_in_force,
-            status=OrderStatus.PENDING,
-            correlation_id=command.correlation_id,
-        )
-        order = order.transition_to(OrderStatus.SUBMITTED)
-        self._cache[oid.value] = order
-        return oid
+    # ── Broker-specific implementations ─────────────────────────────────────
 
-    def cancel_order(self, order_id: OrderId) -> None:
-        self._transport.post(f"/orders/{order_id.value}/cancel", json={})
-        cached = self._cache.get(order_id.value)
-        if cached is not None and cached.status not in (
-            OrderStatus.FILLED,
-            OrderStatus.CANCELLED,
-            OrderStatus.REJECTED,
-        ):
-            self._cache[order_id.value] = cached.transition_to(OrderStatus.CANCELLED)
+    @property
+    def _place_endpoint(self) -> str:
+        return "/orders"
 
-    def modify_order(self, order_id: OrderId, command: PlaceOrderCommand) -> None:
+    def _build_place_body(self, command: PlaceOrderCommand) -> dict:
+        return self._wire.from_place_command(command)
+
+    def _parse_place_ack(self, ack: dict) -> OrderId:
+        return self._wire.to_order_id(ack)
+
+    def _cancel_endpoint(self, order_id: OrderId) -> str:
+        return f"/orders/{order_id.value}/cancel"
+
+    def _modify_endpoint(self, order_id: OrderId) -> str:
+        return f"/orders/{order_id.value}"
+
+    def _build_modify_body(self, order_id: OrderId, command: PlaceOrderCommand) -> dict:
+        return self._wire.from_place_command(command)
+
+    def _fetch_order_endpoint(self, order_id: OrderId) -> str:
+        return f"/orders/{order_id.value}"
+
+    def _parse_fetch_order(self, native: dict) -> Order:
+        return self._wire.to_order(native)
+
+    @property
+    def _orderbook_endpoint(self) -> str:
+        return "/orders"
+
+    def _parse_orderbook_row(self, row: dict) -> Order:
+        return self._wire.to_order(row)
+
+    # ── Slice / Super / Forever / Kill-switch ───────────────────────────────
+
+    def place_slice_order(self, command: PlaceOrderCommand) -> Any:
+        """Place a server-side sliced order via ``POST /orders/slicing``."""
         body = self._wire.from_place_command(command)
-        self._transport.post(f"/orders/{order_id.value}", json=body)
+        return self._transport.post("/orders/slicing", json=body)
 
-    def get_order(self, order_id: OrderId) -> Order:
-        if order_id.value in self._cache:
-            try:
-                native = self._transport.get(f"/orders/{order_id.value}")
-                order = self._wire.to_order(native)
-                self._cache[order_id.value] = order
-                return order
-            except Exception:
-                return self._cache[order_id.value]
-        native = self._transport.get(f"/orders/{order_id.value}")
-        order = self._wire.to_order(native)
-        self._cache[order_id.value] = order
-        return order
+    def place_super_order(self, body: dict[str, Any]) -> Any:
+        """Place a super (bracket) order via ``POST /super/orders``."""
+        payload = self._wire.to_super_order(body)
+        return self._transport.post("/super/orders", json=payload)
 
-    def get_orderbook(self) -> list[Order]:
-        data = self._transport.get("/orders")
-        rows = data if isinstance(data, list) else data.get("data", [])
-        orders: list[Order] = []
-        for r in rows:
-            try:
-                orders.append(self._wire.to_order(r))
-            except MappingError as exc:
-                logger.warning("dhan_orderbook_row_unmapped: %s", exc)
-        return orders
+    def get_super_order_list(self) -> list[Any]:
+        native = self._transport.get("/super/orders")
+        data = native.get("data", native) if isinstance(native, dict) else native
+        return data if isinstance(data, list) else []
+
+    def cancel_super_order(self, order_id: str, leg_name: str = "ENTRY") -> Any:
+        return self._transport.delete(f"/super/orders/{order_id}/{leg_name}")
+
+    def place_forever(self, body: dict[str, Any]) -> Any:
+        payload = self._wire.to_forever(body)
+        return self._transport.post("/forever/orders", json=payload)
+
+    def modify_forever(self, order_id: str, body: dict[str, Any]) -> Any:
+        payload = self._wire.to_forever(body)
+        # Modify payload omits dhanClientId per Dhan API (PUT body).
+        payload.pop("dhanClientId", None)
+        return self._transport.put(f"/forever/orders/{order_id}", json=payload)
+
+    def cancel_forever(self, order_id: str) -> Any:
+        return self._transport.delete(f"/forever/orders/{order_id}")
+
+    def get_forever(self) -> list[Any]:
+        native = self._transport.get("/forever/orders")
+        data = native.get("data", native) if isinstance(native, dict) else native
+        return data if isinstance(data, list) else []
+
+    def kill_switch(self, enable: bool = True) -> dict[str, Any]:
+        action = "ACTIVATE" if enable else "DEACTIVATE"
+        return self._transport.post(f"/killswitch?killSwitchStatus={action}", json={})
+
+    def status_kill_switch(self) -> dict[str, Any]:
+        native = self._transport.get("/killswitch")
+        return native if isinstance(native, dict) else {"data": native}
