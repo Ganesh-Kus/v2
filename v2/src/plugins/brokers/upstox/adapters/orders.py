@@ -130,3 +130,63 @@ class UpstoxOrdersAdapter(BaseOrdersAdapter):
             "instrumentToken": self._wire.instrument_key(instrument_id),
         }
         return self._transport.post("/edis/inquiry", json=payload)
+
+    # ── Slice / Super / Forever / Kill-switch ───────────────────────────────
+
+    def place_slice_order(self, command: dict[str, Any]) -> Any:
+        """Place a server-side sliced order via ``POST /order/slicing``."""
+        return self._transport.post("/order/slicing", json=command)
+
+    def place_super_order(self, body: dict[str, Any]) -> Any:
+        """Place a super (bracket) order via ``POST /super/orders``."""
+        payload = self._wire.to_super_order(body)
+        return self._transport.post("/super/orders", json=payload)
+
+    def get_super_order_list(self) -> list[Any]:
+        """Fetch super-order list via ``GET /super/orders``."""
+        native = self._transport.get("/super/orders")
+        data = native.get("data", native) if isinstance(native, dict) else native
+        return data if isinstance(data, list) else []
+
+    def cancel_super_order(self, order_id: str, leg_name: str = "ENTRY") -> Any:
+        return self._transport.delete(f"/super/orders/{order_id}/{leg_name}")
+
+    def modify_super_order(self, order_id: str, body: dict[str, Any]) -> Any:
+        """Modify a super-order leg via ``PUT /super/orders/{order_id}``."""
+        payload = self._wire.to_modify_super_order(order_id, body)
+        return self._transport.put(f"/super/orders/{order_id}", json=payload)
+
+    def place_forever(self, body: dict[str, Any]) -> Any:
+        """Place a forever/OCO order via ``POST /forever/orders``."""
+        payload = self._wire.to_forever(body)
+        return self._transport.post("/forever/orders", json=payload)
+
+    def modify_forever(self, order_id: str, body: dict[str, Any]) -> Any:
+        """Modify a forever order via ``PUT /forever/orders/{order_id}``."""
+        payload = self._wire.to_forever(body)
+        payload.pop("instrument_token", None)
+        return self._transport.put(f"/forever/orders/{order_id}", json=payload)
+
+    def cancel_forever(self, order_id: str) -> Any:
+        return self._transport.delete(f"/forever/orders/{order_id}")
+
+    def get_forever(self) -> list[Any]:
+        """Fetch forever-order list via ``GET /forever/orders``."""
+        native = self._transport.get("/forever/orders")
+        data = native.get("data", native) if isinstance(native, dict) else native
+        return data if isinstance(data, list) else []
+
+    def kill_switch(self, enable: bool = True) -> dict[str, Any]:
+        action = "ACTIVATE" if enable else "DEACTIVATE"
+        return self._transport.post(
+            f"/killswitch?killSwitchStatus={action}", json={}
+        )
+
+    def status_kill_switch(self) -> dict[str, Any]:
+        native = self._transport.get("/killswitch")
+        return native if isinstance(native, dict) else {"data": native}
+
+    def get_order_by_correlation_id(self, correlation_id: str) -> Any:
+        """Fetch a single order by its correlation ID."""
+        params = self._wire.to_order_by_correlation_id_params(correlation_id)
+        return self._transport.get("/order/retrieve-all", params=params)

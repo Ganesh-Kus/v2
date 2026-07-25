@@ -16,7 +16,13 @@ from plugins.brokers.common.transport import BaseTransport
 from plugins.brokers.upstox.auth import UpstoxTokenManager
 from plugins.brokers.upstox.config import UpstoxConfig
 from plugins.brokers.upstox.connection import UpstoxConnection
-from plugins.brokers.upstox.extensions import UpstoxDepth20Extension, UpstoxDepth30Extension
+from plugins.brokers.upstox.extensions import (
+    UpstoxCommonExtensions,
+    UpstoxDepth20Extension,
+    UpstoxDepth30Extension,
+    UpstoxForeverOrderExtension,
+    UpstoxSuperOrderExtension,
+)
 
 UPSTOX_CAPABILITIES = BrokerCapabilities(
     supports_market_order=True,
@@ -54,6 +60,11 @@ class UpstoxGateway:
             UpstoxDepth20Extension(_streaming=self.connection.streaming),
             UpstoxDepth30Extension(_streaming=self.connection.streaming),
         )
+        # Super-order and forever-order extensions must be registered
+        # after extensions is initialized (they need a gateway reference).
+        self.extensions.register(UpstoxSuperOrderExtension(self))
+        self.extensions.register(UpstoxForeverOrderExtension(self))
+        self.extensions.register(UpstoxCommonExtensions(self))
 
     def extension(self, ext_type: type) -> Any:
         """Look up an Upstox-specific capability by type."""
