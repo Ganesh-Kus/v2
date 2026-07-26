@@ -53,7 +53,7 @@ def _check(name: str) -> bool:
         print(f"token_path={gw.connection.config.token_path}")
         print(f"cooldown_path={gw.connection.config.cooldown_path}")
         gw.connect()
-        auth_ok = gw.authenticate()
+        auth_ok = gw._authenticate()
         print(f"authenticate={auth_ok}")
         if not auth_ok:
             err = getattr(getattr(gw, "connection", None), "_last_auth_error", None)

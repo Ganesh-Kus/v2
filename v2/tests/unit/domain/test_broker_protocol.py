@@ -40,7 +40,7 @@ def test_protocol_covers_full_surface_not_just_orders() -> None:
     """Guards against the protocol silently shrinking back to the old
     order/position-only subset."""
     required = {
-        "connect", "authenticate", "close",
+        "connect", "close",
         "submit_order", "cancel_order", "modify_order", "get_order", "get_orderbook",
         "get_positions", "get_holdings", "get_funds", "mass_status",
         "get_quote", "ltp", "depth", "history",
@@ -57,3 +57,24 @@ def test_streaming_not_forced_onto_protocol() -> None:
     protocol_methods = {m for m in dir(BrokerAdapter) if not m.startswith("_")}
     assert "stream" not in protocol_methods
     assert "stream_order" not in protocol_methods
+
+
+def test_authenticate_not_forced_onto_protocol() -> None:
+    """authenticate isn't a normal application-callable operation — token
+    freshness is handled per-request via each connection's token_provider.
+    Deliberately excluded from the shared Protocol."""
+    protocol_methods = {m for m in dir(BrokerAdapter) if not m.startswith("_")}
+    assert "authenticate" not in protocol_methods
+
+
+def test_dhan_upstox_authenticate_is_private() -> None:
+    """Guards against `_authenticate` silently regaining a public alias —
+    the whole point is that application code can't call it by accident.
+    Only the LIVE boot gate and the check_connection probe should reach
+    past the underscore."""
+    gw_dhan = DhanGateway(config=DhanConfig(), transport=_fake_transport())
+    gw_upstox = UpstoxGateway(config=UpstoxConfig(), transport=_fake_transport())
+    assert not hasattr(gw_dhan, "authenticate")
+    assert not hasattr(gw_upstox, "authenticate")
+    assert hasattr(gw_dhan, "_authenticate")
+    assert hasattr(gw_upstox, "_authenticate")

@@ -28,7 +28,7 @@ def _has_upstox() -> bool:
 def test_dhan_live_authenticate() -> None:
     gw = DhanGateway(config=DhanConfig.from_env())
     gw.connect()
-    assert gw.authenticate() is True
+    assert gw._authenticate() is True
     funds = gw.get_funds()
     assert funds.balance.currency == "INR"
     gw.close()
@@ -39,7 +39,7 @@ def test_dhan_live_authenticate() -> None:
 def test_upstox_live_authenticate() -> None:
     gw = UpstoxGateway(config=UpstoxConfig.from_env())
     gw.connect()
-    assert gw.authenticate() is True
+    assert gw._authenticate() is True
     funds = gw.get_funds()
     assert funds.balance.currency == "INR"
     gw.close()

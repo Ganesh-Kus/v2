@@ -26,7 +26,12 @@ def boot(runtime: Runtime) -> Runtime:
         connect = getattr(adapter, "connect", None)
         if connect is not None:
             connect()
-        auth = getattr(adapter, "authenticate", None)
+        # Dhan/Upstox expose this as private (`_authenticate`) to keep it off
+        # the public BrokerAdapter surface — the LIVE boot gate is one of the
+        # two sanctioned callers, so it deliberately reaches past the
+        # underscore. Other adapters (Paper, injected test fakes) may still
+        # expose a public `authenticate`.
+        auth = getattr(adapter, "_authenticate", None) or getattr(adapter, "authenticate", None)
         if auth is None or not auth():
             raise LifecycleError("boot aborted: LIVE authenticate() failed")
         load = getattr(adapter, "load_instruments", None)

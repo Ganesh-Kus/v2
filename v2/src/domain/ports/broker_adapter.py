@@ -6,6 +6,14 @@ instead of duck-typing against a concrete gateway class. Streaming
 (``stream``/``unstream``/``stream_order``) is deliberately NOT included here —
 Paper doesn't implement it, so it isn't a universal part of the contract;
 check ``capabilities()`` or the concrete gateway type for streaming support.
+
+``authenticate`` is also deliberately NOT included — token freshness for
+every real request is already handled per-call via each connection's
+``token_provider``, so application code never needs to call it. Dhan/Upstox
+gateways expose it only as ``_authenticate()`` (private) to prevent
+accidental mid-session calls; the two sanctioned callers — the LIVE boot
+gate in ``runtime/startup.py`` and the diagnostic probe in
+``tradex/check_connection.py`` — reach past the underscore deliberately.
 """
 
 from __future__ import annotations
@@ -23,7 +31,6 @@ from domain.value_objects import InstrumentId, OrderId, Price, TimeFrame
 class BrokerAdapter(Protocol):
     # Lifecycle
     def connect(self) -> None: ...
-    def authenticate(self) -> bool: ...
     def close(self) -> None: ...
 
     # Orders

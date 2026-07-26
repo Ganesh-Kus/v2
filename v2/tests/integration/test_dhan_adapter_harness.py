@@ -94,7 +94,7 @@ def test_dhan_adapter_harness_quote_and_place_order() -> None:
     harness = AdapterTestHarness(adapter=gateway)
     harness.test_connect()
     gateway.connect()
-    assert gateway.authenticate() is True
+    assert gateway._authenticate() is True
 
     # Register RELIANCE security ID for testing
     gateway.connection.wire.register_security(InstrumentId.parse("NSE:RELIANCE"), "2885")

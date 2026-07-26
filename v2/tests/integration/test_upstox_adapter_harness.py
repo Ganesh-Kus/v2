@@ -86,7 +86,7 @@ def test_upstox_adapter_harness_quote_and_place_order() -> None:
     gateway.connect()
     # Clear any stored tokens to ensure clean state
     gateway.connection._tokens._store.invalidate()
-    assert gateway.authenticate() is False  # no token configured — fail closed
+    assert gateway._authenticate() is False  # no token configured — fail closed
 
     from plugins.brokers.upstox.config import UpstoxConfig
 
@@ -95,7 +95,7 @@ def test_upstox_adapter_harness_quote_and_place_order() -> None:
         transport=transport,
     )
     gateway.connect()
-    assert gateway.authenticate() is True
+    assert gateway._authenticate() is True
 
     # Register RELIANCE instrument key for testing
     gateway.connection.wire.register_key(InstrumentId.parse("NSE:RELIANCE"), "NSE_EQ:RELIANCE")

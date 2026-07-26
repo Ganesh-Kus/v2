@@ -92,7 +92,15 @@ class UpstoxGateway:
 
         threading.Thread(target=self.ensure_fresh, daemon=True).start()
 
-    def authenticate(self) -> bool:
+    def _authenticate(self) -> bool:
+        """Private: verifies the live token via a real GET /funds call.
+
+        Not on the public BrokerAdapter surface — token freshness for every
+        normal request is already handled per-call via the connection's
+        token_provider, so application code never needs this. Only the LIVE
+        boot gate (``runtime/startup.py``) and the diagnostic probe
+        (``tradex/check_connection.py``) are meant to call it.
+        """
         return self.connection.authenticate()
 
     def close(self) -> None:
