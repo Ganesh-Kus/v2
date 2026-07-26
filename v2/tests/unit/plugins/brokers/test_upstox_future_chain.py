@@ -96,3 +96,58 @@ def test_list_futures_does_not_cross_contaminate_underlyings() -> None:
     banknifty_futures = adapter.list_futures(InstrumentId.index("NSE", "BANKNIFTY"))
     assert len(banknifty_futures) == 1
     assert banknifty_futures[0].symbol == "BANKNIFTY24JULFUT"
+
+
+# ── list_expiries — the real /v2/option/expiry REST endpoint is deprecated
+# (HTTP 400), so expiries must derive from the instrument master too ────────
+
+
+def test_list_expiries_matches_underlying() -> None:
+    adapter = _adapter()
+    adapter._rows_to_instruments(_SAMPLE_ROWS)
+    expiries = adapter.list_expiries(InstrumentId.index("NSE", "NIFTY"))
+    assert expiries == ["2024-07-25"]
+
+
+def test_list_expiries_excludes_futures_and_equities() -> None:
+    adapter = _adapter()
+    adapter._rows_to_instruments(_SAMPLE_ROWS)
+    # NIFTY24JULFUT (FUT) and RELIANCE (equity) share no expiry with the
+    # CE row's date by coincidence, but assert directly that only option
+    # rows drive the result.
+    expiries = adapter.list_expiries(InstrumentId.index("NSE", "NIFTY"))
+    assert expiries == ["2024-07-25"]
+
+
+def test_list_expiries_sorted_ascending_and_deduped() -> None:
+    adapter = _adapter()
+    rows = list(_SAMPLE_ROWS) + [
+        {
+            "instrument_key": "NSE_FO|NIFTY24AUG24500PE",
+            "symbol": "NIFTY24AUG24500PE",
+            "segment": "NSE_FO",
+            "instrument_type": "PE",
+            "underlying_symbol": "NIFTY",
+            "expiry": "2024-08-29",
+            "strike_price": 24500,
+        },
+        {
+            "instrument_key": "NSE_FO|NIFTY24AUG25000CE",
+            "symbol": "NIFTY24AUG25000CE",
+            "segment": "NSE_FO",
+            "instrument_type": "CE",
+            "underlying_symbol": "NIFTY",
+            "expiry": "2024-08-29",
+            "strike_price": 25000,
+        },
+    ]
+    adapter._rows_to_instruments(rows)
+    expiries = adapter.list_expiries(InstrumentId.index("NSE", "NIFTY"))
+    assert expiries == ["2024-07-25", "2024-08-29"]
+
+
+def test_list_expiries_returns_empty_for_unknown_underlying() -> None:
+    adapter = _adapter()
+    adapter._rows_to_instruments(_SAMPLE_ROWS)
+    expiries = adapter.list_expiries(InstrumentId.index("NSE", "FINNIFTY"))
+    assert expiries == []

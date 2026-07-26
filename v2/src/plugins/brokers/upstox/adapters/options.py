@@ -23,49 +23,51 @@ class UpstoxOptionsAdapter:
         self._transport = transport
         self._wire = wire
 
-    def get_expiries(self, instrument_id: InstrumentId) -> list[str]:
-        """Return expiry dates for the options chain of *instrument_id*.
-
-        Uses the instrument token to resolve the underlying and calls
-        the Upstox options expiry endpoint.
-        """
-        token = self._wire.instrument_key(instrument_id)
-        native = self._transport.get(f"/option/expiry?instrument_token={token}")
-        data = native.get("data", native) if isinstance(native, dict) else native
-        if isinstance(data, list):
-            return [str(d) for d in data]
-        if isinstance(data, dict):
-            return [str(v) for v in data.get("expiryList", data.get("expiries", []))]
-        return []
+    # NOTE: expiry listing intentionally lives on UpstoxInstrumentAdapter
+    # (list_expiries), not here — the real /v2/option/expiry REST endpoint
+    # is deprecated (HTTP 400), so expiries are derived from the loaded
+    # instrument master instead. See UpstoxGateway.expiry_list.
 
     def get_option_chain(
         self, instrument_id: InstrumentId, expiry: str
     ) -> dict[str, Any]:
-        """Return the option chain for *instrument_id* at *expiry*."""
+        """Return the option chain for *instrument_id* at *expiry*.
+
+        The real ``/v2/option/chain`` response is a *list* of per-strike
+        objects (``strike_price``/``call_options``/``put_options``, each leg's
+        ltp/oi/volume nested under ``market_data``) — confirmed live and
+        matches legacy ``src/brokers/providers/upstox/mappers/options_mapper.py
+        ::to_option_contract``. Not a dict keyed by strike with flat CE/PE
+        legs (the shape this parser wrongly assumed before).
+        """
         token = self._wire.instrument_key(instrument_id)
         native = self._transport.get(
-            f"/option/chain",
-            params={"instrument_token": token, "expiry_date": expiry},
+            "/option/chain",
+            params={"instrument_key": token, "expiry_date": expiry},
         )
         data = native.get("data", native) if isinstance(native, dict) else native
         strikes: list[dict[str, Any]] = []
-        if isinstance(data, dict):
-            for strike_str, legs in data.items():
-                strike = Decimal(str(strike_str))
-                ce = legs.get("CE", {}) if isinstance(legs, dict) else {}
-                pe = legs.get("PE", {}) if isinstance(legs, dict) else {}
+        if isinstance(data, list):
+            for entry in data:
+                if not isinstance(entry, dict):
+                    continue
+                strike_raw = entry.get("strike_price")
+                if strike_raw is None:
+                    continue
+                ce_md = _leg_market_data(entry.get("call_options"))
+                pe_md = _leg_market_data(entry.get("put_options"))
                 strikes.append(
                     {
-                        "strike": strike,
+                        "strike": Decimal(str(strike_raw)),
                         "call": {
-                            "ltp": _dec(ce.get("last_price")),
-                            "oi": int(ce.get("open_interest", ce.get("oi", 0)) or 0),
-                            "volume": int(ce.get("volume", 0) or 0),
+                            "ltp": _dec(ce_md.get("ltp")),
+                            "oi": int(ce_md.get("oi", 0) or 0),
+                            "volume": int(ce_md.get("volume", 0) or 0),
                         },
                         "put": {
-                            "ltp": _dec(pe.get("last_price")),
-                            "oi": int(pe.get("open_interest", pe.get("oi", 0)) or 0),
-                            "volume": int(pe.get("volume", 0) or 0),
+                            "ltp": _dec(pe_md.get("ltp")),
+                            "oi": int(pe_md.get("oi", 0) or 0),
+                            "volume": int(pe_md.get("volume", 0) or 0),
                         },
                     }
                 )
@@ -86,7 +88,7 @@ class UpstoxOptionsAdapter:
         """Fetch expired/rolling options OHLCV data from Upstox."""
         token = self._wire.instrument_key(instrument_id)
         params: dict[str, Any] = {
-            "instrument_token": token,
+            "instrument_key": token,
             "expiry_flag": expiry_flag,
             "expiry_code": expiry_code,
             "strike": strike,
@@ -107,3 +109,10 @@ def _dec(value: Any) -> Decimal | None:
     if value in (None, ""):
         return None
     return Decimal(str(value))
+
+
+def _leg_market_data(leg: Any) -> dict[str, Any]:
+    if not isinstance(leg, dict):
+        return {}
+    md = leg.get("market_data")
+    return md if isinstance(md, dict) else {}

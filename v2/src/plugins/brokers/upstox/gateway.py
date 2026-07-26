@@ -289,7 +289,11 @@ class UpstoxGateway:
         )
 
     def expiry_list(self, instrument_id: InstrumentId) -> list[str]:
-        return self.connection.options.get_expiries(instrument_id)
+        """Option expiry dates, derived from the instrument master (the real
+        ``/option/expiry`` REST endpoint is deprecated/HTTP 400 — see
+        ``UpstoxInstrumentAdapter.list_expiries``)."""
+        self.ensure_fresh()
+        return self.connection.instruments.list_expiries(instrument_id)
 
     def option_chain(self, instrument_id: InstrumentId, expiry: str) -> dict[str, Any]:
         return self.connection.options.get_option_chain(instrument_id, expiry)

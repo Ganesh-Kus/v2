@@ -343,12 +343,42 @@ class TestUpstoxGatewayPortfolio:
 
 
 class TestUpstoxGatewayOptions:
-    def test_expiry_list_delegates(self, transport, reliance_equity):
+    def test_expiry_list_derives_from_instrument_master(self, transport):
+        """The real /option/expiry REST endpoint is deprecated (HTTP 400) —
+        expiry_list must derive from the loaded instrument master instead,
+        same as future_chain. No REST call should be made."""
         t = _FakeTransport()
-        t.set_response("/option/expiry", {"data": {"expiryList": ["2026-07-30"]}})
         g = _make_gateway(t)
-        result = g.expiry_list(instrument_id=reliance_equity)
-        assert result == ["2026-07-30"]
+        g.connection.instruments._rows_to_instruments(
+            [
+                {
+                    "instrument_key": "NSE_FO|NIFTY26JUL25000CE",
+                    "symbol": "NIFTY26JUL25000CE",
+                    "segment": "NSE_FO",
+                    "instrument_type": "CE",
+                    "underlying_symbol": "NIFTY",
+                    "expiry": "2026-07-30",
+                    "strike_price": 25000,
+                },
+                {
+                    "instrument_key": "NSE_FO|NIFTY26AUG25000CE",
+                    "symbol": "NIFTY26AUG25000CE",
+                    "segment": "NSE_FO",
+                    "instrument_type": "CE",
+                    "underlying_symbol": "NIFTY",
+                    "expiry": "2026-08-06",
+                    "strike_price": 25000,
+                },
+            ]
+        )
+        # Simulate the instrument master already being loaded (as it would be
+        # via connect()'s background warm-load) so ensure_fresh() doesn't try
+        # a real network download and clobber the rows seeded above.
+        g.connection._instruments_loaded = True
+        nifty = InstrumentId.index("NSE", "NIFTY")
+        result = g.expiry_list(instrument_id=nifty)
+        assert result == ["2026-07-30", "2026-08-06"]
+        assert t.last_path is None or "/option/expiry" not in t.last_path
 
     def test_option_chain_delegates(self, transport, reliance_equity):
         t = _FakeTransport()

@@ -26,7 +26,7 @@ def _make_gateway() -> UpstoxGateway:
     mock_conn.portfolio.get_fund_limits.return_value = {"equity": 10000}
     mock_conn.portfolio.get_margin_requirement.return_value = {"margin": 5000}
     mock_conn.portfolio.convert_position.return_value = {"status": "converted"}
-    mock_conn.options.get_expiries.return_value = ["2026-07-30", "2026-08-06"]
+    mock_conn.instruments.list_expiries.return_value = ["2026-07-30", "2026-08-06"]
     mock_conn.options.get_option_chain.return_value = {"strikes": []}
     mock_conn.options.get_expired_options_data.return_value = {"ce": None, "pe": None}
     mock_conn.orders.place_slice_order.return_value = [{"status": "placed"}]
@@ -114,10 +114,12 @@ def test_convert_position_delegates():
 
 
 def test_expiry_list_delegates():
+    """expiry_list derives from the instrument master (UpstoxInstrumentAdapter
+    .list_expiries), not the deprecated /option/expiry REST endpoint."""
     iid = InstrumentId.equity("NSE", "NIFTY")
     gateway = _make_gateway()
     result = gateway.expiry_list(instrument_id=iid)
-    gateway.connection.options.get_expiries.assert_called_once_with(iid)
+    gateway.connection.instruments.list_expiries.assert_called_once_with(iid)
     assert result == ["2026-07-30", "2026-08-06"]
 
 

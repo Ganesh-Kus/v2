@@ -227,6 +227,26 @@ class UpstoxInstrumentAdapter:
         matches.sort(key=lambda inst: inst.instrument_id.expiry or date.max)
         return matches
 
+    def list_expiries(self, underlying: InstrumentId) -> list[str]:
+        """Option expiry dates for *underlying*, from the loaded instrument
+        master (ISO date strings, ascending).
+
+        Upstox's real ``/v2/option/expiry`` REST endpoint is deprecated and
+        returns HTTP 400 (confirmed live + documented in legacy
+        ``src/brokers/providers/upstox/instruments/resolver.py``); expiries
+        must be derived from the instrument master instead, same as
+        ``list_futures``.
+        """
+        target = underlying.underlying
+        expiries = {
+            inst.instrument_id.expiry
+            for inst in self._by_id.values()
+            if inst.instrument_id.right in ("CE", "PE")
+            and inst.instrument_id.underlying == target
+            and inst.instrument_id.expiry is not None
+        }
+        return [d.isoformat() for d in sorted(expiries)]
+
     def _to_instrument(self, row: dict[str, Any]) -> Instrument | None:
         instrument_key = str(row.get("instrument_key") or "")
         segment = str(row.get("segment") or row.get("exchange_segment") or "").upper()
