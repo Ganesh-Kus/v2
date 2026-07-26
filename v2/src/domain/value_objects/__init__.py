@@ -134,6 +134,17 @@ class InstrumentId:
         """Backward-compatible canonical string accessor (``str(self)``)."""
         return str(self)
 
+    @property
+    def display_symbol(self) -> str:
+        """Compact trader-facing symbol; broker wire symbols stay in adapters."""
+        expiry = self.expiry.strftime("%d %b").upper() if self.expiry else ""
+        if self.right == "FUT":
+            return f"{self.underlying} {expiry} FUT".strip()
+        if self.right in ("CE", "PE") and self.strike is not None:
+            strike = str(int(self.strike)) if self.strike == self.strike.to_integral_value() else str(self.strike)
+            return f"{self.underlying} {expiry} {strike} {self.right}".strip()
+        return self.underlying
+
     @classmethod
     def parse(cls, s: str) -> InstrumentId:
         parts = s.strip().split(":")

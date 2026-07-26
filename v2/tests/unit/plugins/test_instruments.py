@@ -299,3 +299,32 @@ class TestResolve:
     def test_resolve_missing(self, adapter: DhanInstrumentAdapter) -> None:
         inst = adapter.resolve(InstrumentId.parse("NSE:MISSING"))
         assert inst is None
+
+
+class TestFutureChain:
+    def test_list_futures_matches_underlying(self, adapter: DhanInstrumentAdapter) -> None:
+        adapter._parse_csv_to_instruments(SAMPLE_CSV)
+        futures = adapter.list_futures(InstrumentId.index("NSE", "NIFTY"))
+        assert len(futures) == 1
+        assert futures[0].instrument_id.right == "FUT"
+        assert futures[0].instrument_id.underlying == "NIFTY"
+
+    def test_list_futures_excludes_options_and_equities(self, adapter: DhanInstrumentAdapter) -> None:
+        adapter._parse_csv_to_instruments(SAMPLE_CSV)
+        futures = adapter.list_futures(InstrumentId.index("NSE", "NIFTY"))
+        for f in futures:
+            assert f.instrument_type == InstrumentType.FUTURE
+
+    def test_list_futures_sorted_by_expiry(self, adapter: DhanInstrumentAdapter) -> None:
+        csv_content = SAMPLE_CSV + "GOLD24AUGFUT,60003,MCX,M,FUTCOM,100,1,2024-08-25,,,\n"
+        adapter._parse_csv_to_instruments(csv_content)
+        futures = adapter.list_futures(InstrumentId.index("MCX", "GOLD"))
+        assert len(futures) == 2
+        assert futures[0].expiry < futures[1].expiry
+
+    def test_list_futures_returns_empty_for_unknown_underlying(
+        self, adapter: DhanInstrumentAdapter
+    ) -> None:
+        adapter._parse_csv_to_instruments(SAMPLE_CSV)
+        futures = adapter.list_futures(InstrumentId.index("NSE", "BANKNIFTY"))
+        assert futures == []

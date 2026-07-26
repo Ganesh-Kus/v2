@@ -22,11 +22,19 @@ class UpstoxConfig:
     redirect_uri: str = "http://localhost:3000"
     base_url: str = "https://api.upstox.com/v2"
     base_hft: str = "https://api-hft.upstox.com/v3"
+    # Same host as base_url but v3 — used only by the couple of endpoints the
+    # real API serves on api.upstox.com/v3 (funds, GTT list): NOT the HFT host.
+    base_v3: str = "https://api.upstox.com/v3"
     token_url: str = "https://api.upstox.com/v2/login/authorization/token"
     # ws_url is a legacy static fallback — the real v3 feed is a dynamically
     # authorized URL (see feed_authorize_url) issued fresh per connection.
     ws_url: str = "wss://api.upstox.com/v2/feed/market-data-feed"
     feed_authorize_url: str = "https://api.upstox.com/v3/feed/market-data-feed/authorize"
+    # Order/position/holding/GTT update stream — separate socket from the
+    # market-data feed above (never mixed into its binary frames).
+    portfolio_stream_authorize_url: str = (
+        "https://api.upstox.com/v2/feed/portfolio-stream-feed/authorize"
+    )
     token_path: Path = field(default_factory=lambda: _REPO_RUNTIME / "upstox-token-state.json")
     cooldown_path: Path = field(
         default_factory=lambda: _REPO_RUNTIME / "upstox-totp-cooldown.json"
@@ -54,6 +62,7 @@ class UpstoxConfig:
             redirect_uri=os.environ.get("UPSTOX_REDIRECT_URI", "http://localhost:3000"),
             base_url=os.environ.get("UPSTOX_BASE_URL", "https://api.upstox.com/v2"),
             base_hft=os.environ.get("UPSTOX_HFT_BASE_URL", "https://api-hft.upstox.com/v3"),
+            base_v3=os.environ.get("UPSTOX_V3_BASE_URL", "https://api.upstox.com/v3"),
             feed_authorize_url=os.environ.get(
                 "UPSTOX_FEED_AUTHORIZE_URL",
                 "https://api.upstox.com/v3/feed/market-data-feed/authorize",

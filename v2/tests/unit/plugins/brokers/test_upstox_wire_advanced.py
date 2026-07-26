@@ -97,18 +97,6 @@ def test_to_trade_history_params() -> None:
 
 
 # ---------------------------------------------------------------------------
-# to_ledger_params
-# ---------------------------------------------------------------------------
-
-
-def test_to_ledger_params() -> None:
-    wire = UpstoxWire()
-    params = wire.to_ledger_params(from_date="2026-07-01", to_date="2026-07-25")
-    assert "from_date" in params
-    assert "to_date" in params
-
-
-# ---------------------------------------------------------------------------
 # to_margin_calculator_params
 # ---------------------------------------------------------------------------
 
@@ -151,17 +139,6 @@ def test_to_convert_position_params() -> None:
 
 
 # ---------------------------------------------------------------------------
-# to_order_by_correlation_id_params
-# ---------------------------------------------------------------------------
-
-
-def test_to_order_by_correlation_id_params() -> None:
-    wire = UpstoxWire()
-    params = wire.to_order_by_correlation_id_params(correlation_id="cid-123")
-    assert "tag" in params or "correlation_id" in params
-
-
-# ---------------------------------------------------------------------------
 # End-to-end via UpstoxOrdersAdapter
 # ---------------------------------------------------------------------------
 
@@ -180,19 +157,21 @@ def test_trade_history_uses_correct_endpoint() -> None:
     wire = UpstoxWire()
     iid = InstrumentId.equity("NSE", "RELIANCE")
     wire.register_key(iid, "NSE_EQ|INE002A01018", symbol="RELIANCE", exchange="NSE")
-    transport = _FakeTransport({"/order/history": {"data": []}})
+    transport = _FakeTransport({"/order/trades/get-trades-for-day": {"data": []}})
     from plugins.brokers.upstox.adapters.orders import UpstoxOrdersAdapter
     adapter = UpstoxOrdersAdapter(transport, wire)
     result = adapter.get_trade_history(instrument_id=iid, from_date="2026-07-01", to_date="2026-07-25")
-    assert any(c[1] == "/order/history" for c in transport.calls)
+    assert any(c[1] == "/order/trades/get-trades-for-day" for c in transport.calls)
     assert isinstance(result, list)
 
 
-def test_ledger_uses_correct_endpoint() -> None:
+def test_ledger_is_honest_empty_list() -> None:
+    # Upstox has no ledger endpoint (matches legacy behavior) — must not
+    # invent a fake REST path.
     wire = UpstoxWire()
-    transport = _FakeTransport({"/ledger": {"data": []}})
+    transport = _FakeTransport({})
     from plugins.brokers.upstox.adapters.portfolio import UpstoxPortfolioAdapter
     adapter = UpstoxPortfolioAdapter(transport, wire)
     result = adapter.get_ledger(from_date="2026-07-01", to_date="2026-07-25")
-    assert any(c[1] == "/ledger" for c in transport.calls)
-    assert isinstance(result, list)
+    assert result == []
+    assert transport.calls == []

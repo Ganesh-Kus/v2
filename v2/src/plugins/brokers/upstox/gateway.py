@@ -21,7 +21,6 @@ from plugins.brokers.upstox.extensions import (
     UpstoxDepth20Extension,
     UpstoxDepth30Extension,
     UpstoxForeverOrderExtension,
-    UpstoxSuperOrderExtension,
 )
 
 UPSTOX_CAPABILITIES = BrokerCapabilities(
@@ -36,6 +35,19 @@ UPSTOX_CAPABILITIES = BrokerCapabilities(
     supported_asset_classes=frozenset(
         {AssetClass.EQUITY, AssetClass.DERIVATIVE, AssetClass.COMMODITY, AssetClass.CURRENCY}
     ),
+    # Honest per-broker flags (verified against real Upstox API in the P0-P1
+    # broker gap-fill pass — see broker_gap_fill_p0-p3 plan). Upstox has no
+    # super-order product at all — supports_super_order stays False (the
+    # base default), unlike Dhan.
+    supports_forever_order=True,  # real GTT: POST/PUT/DELETE /order/gtt/*
+    supports_slice_order=True,  # client-side multi-place; Upstox has no server-side slice
+    supports_kill_switch=True,  # GET/PUT /user/kill-switch
+    supports_portfolio_stream=True,  # separate authorized order-update WS
+    supports_batch_market_data=True,  # GET /v3/market-quote/ltp, /market-quote/quotes
+    supports_future_chain=True,  # derived from the instrument master
+    supports_news=True,  # GET /news
+    supports_fundamentals=True,  # GET /fundamentals/{isin}/{statement}
+    max_batch_size=500,  # real API's multi-key cap (UDAPI100042/43)
 )
 
 
@@ -54,17 +66,14 @@ class UpstoxGateway:
             ws_factory=ws_factory,
         )
         self.extensions = BrokerExtensions(
+            UpstoxForeverOrderExtension(self),
+            UpstoxCommonExtensions(self),
             # Upstox has no distinct 200-level depth product (unlike Dhan).
             # Its real second depth tier is 30-level L3 via a distinct
             # mode="full_d30" feed (NSE-only) — see UpstoxDepth30Extension.
             UpstoxDepth20Extension(_streaming=self.connection.streaming),
             UpstoxDepth30Extension(_streaming=self.connection.streaming),
         )
-        # Super-order and forever-order extensions must be registered
-        # after extensions is initialized (they need a gateway reference).
-        self.extensions.register(UpstoxSuperOrderExtension(self))
-        self.extensions.register(UpstoxForeverOrderExtension(self))
-        self.extensions.register(UpstoxCommonExtensions(self))
 
     def extension(self, ext_type: type) -> Any:
         """Look up an Upstox-specific capability by type."""
@@ -113,6 +122,16 @@ class UpstoxGateway:
     def depth(self, instrument_id: InstrumentId) -> MarketDepth:
         self.ensure_fresh()
         return self.connection.market_data.get_depth(instrument_id)
+
+    def ltp_batch(self, instrument_ids: list[InstrumentId]) -> dict[InstrumentId, Price]:
+        """Native multi-key LTP via ``GET /v3/market-quote/ltp`` (chunked at ≤500)."""
+        self.ensure_fresh()
+        return self.connection.market_data.get_batch_ltp(instrument_ids)
+
+    def quote_batch(self, instrument_ids: list[InstrumentId]) -> dict[InstrumentId, Quote]:
+        """Native multi-key quote via ``GET /market-quote/quotes`` (chunked at ≤500)."""
+        self.ensure_fresh()
+        return self.connection.market_data.get_batch_quote(instrument_ids)
 
     def history(
         self,
@@ -165,6 +184,12 @@ class UpstoxGateway:
 
     def search(self, query: str) -> list[Instrument]:
         return self.connection.instruments.search(query)
+
+    def future_chain(self, underlying: InstrumentId) -> list[Instrument]:
+        """Future contracts on *underlying*, from the loaded instrument master
+        (no live REST endpoint for this — Upstox has none)."""
+        self.ensure_fresh()
+        return self.connection.instruments.list_futures(underlying)
 
     def stream(
         self,
@@ -285,21 +310,13 @@ class UpstoxGateway:
             interval=interval,
         )
 
-    def place_slice_order(self, command: dict[str, Any]) -> Any:
+    def place_slice_order(
+        self, command: PlaceOrderCommand, *, slice_quantity: int | None = None
+    ) -> list[OrderId]:
+        """Client-side sliced placement — Upstox has no server-side slice endpoint."""
         self._require_live_orders()
-        return self.connection.orders.place_slice_order(command)
-
-    def place_super_order(self, body: dict[str, Any]) -> Any:
-        self._require_live_orders()
-        return self.connection.orders.place_super_order(body)
-
-    def cancel_super_order(self, order_id: str, leg_name: str = "ENTRY") -> Any:
-        self._require_live_orders()
-        return self.connection.orders.cancel_super_order(order_id, leg_name)
-
-    def modify_super_order(self, order_id: str, body: dict[str, Any]) -> Any:
-        self._require_live_orders()
-        return self.connection.orders.modify_super_order(order_id, body)
+        self.ensure_fresh()
+        return self.connection.orders.place_slice_order(command, slice_quantity=slice_quantity)
 
     def place_forever(self, body: dict[str, Any]) -> Any:
         self._require_live_orders()
@@ -323,13 +340,127 @@ class UpstoxGateway:
     def status_kill_switch(self) -> dict[str, Any]:
         return self.connection.orders.status_kill_switch()
 
-    # ── eDIS ──────────────────────────────────
+    # ── Risk / account (P2) ────────────────────────────
 
-    def generate_tpin(self, instrument_id: InstrumentId, txn_type: str = "BUY") -> dict[str, Any]:
-        return self.connection.orders.generate_tpin(instrument_id, txn_type)
+    def exit_all(self) -> dict[str, Any]:
+        """Close all positions and cancel all orders via ALL-segment kill-switch
+        deactivation (Upstox has no dedicated /exitall endpoint, unlike Dhan)."""
+        self._require_live_orders()
+        return self.connection.orders.exit_all()
 
-    def open_browser_for_tpin(self, instrument_id: InstrumentId, txn_type: str = "BUY") -> dict[str, Any]:
-        return self.connection.orders.open_browser_for_tpin(instrument_id, txn_type)
+    def place_cover_order(self, command: PlaceOrderCommand, *, stop_loss_price: Any) -> OrderId:
+        """Cover order emulation — client-side stop-loss attached to a normal
+        entry order (Upstox has no native bracket/cover product)."""
+        if not self.connection.config.allow_live_orders:
+            raise RuntimeError(
+                "Live orders disabled; set UpstoxConfig.allow_live_orders=True "
+                "(env UPSTOX_ALLOW_LIVE_ORDERS=true) to enable"
+            )
+        self.ensure_fresh()
+        return self.connection.orders.place_cover_order(command, stop_loss_price=stop_loss_price)
 
-    def edis_inquiry(self, instrument_id: InstrumentId, txn_type: str = "BUY") -> dict[str, Any]:
-        return self.connection.orders.edis_inquiry(instrument_id, txn_type)
+    def exit_cover_order(self, order_id: OrderId) -> None:
+        self.connection.orders.exit_cover_order(order_id)
+
+    # ── Static IP management (P2) ──────────────────────
+
+    def get_static_ip(self) -> dict[str, Any]:
+        return self.connection.orders.get_static_ip()
+
+    def set_static_ip(self, primary: str, secondary: str | None = None) -> dict[str, Any]:
+        self._require_live_orders()
+        return self.connection.orders.set_static_ip(primary, secondary)
+
+    # ── Extras (P3): news, fundamentals, IPO, MF, payouts, market intel ────
+
+    def get_news(
+        self,
+        *,
+        category: str = "holdings",
+        symbol: str | None = None,
+        from_date: str | None = None,
+        to_date: str | None = None,
+        instrument_keys: list[str] | None = None,
+    ) -> list[Any]:
+        return self.connection.extras.get_news(
+            category=category,
+            symbol=symbol,
+            from_date=from_date,
+            to_date=to_date,
+            instrument_keys=instrument_keys,
+        )
+
+    def get_financials(self, isin: str, statement: str = "P&L") -> dict[str, Any]:
+        return self.connection.extras.get_financials(isin, statement)
+
+    def get_balance_sheet(self, isin: str) -> dict[str, Any]:
+        return self.connection.extras.get_balance_sheet(isin)
+
+    def get_pnl_statement(self, isin: str) -> dict[str, Any]:
+        return self.connection.extras.get_pnl(isin)
+
+    def get_cash_flow(self, isin: str) -> dict[str, Any]:
+        return self.connection.extras.get_cash_flow(isin)
+
+    def get_ratios(self, isin: str) -> dict[str, Any]:
+        return self.connection.extras.get_ratios(isin)
+
+    def get_ipo_data(self, status: str = "open") -> list[Any]:
+        return self.connection.extras.get_ipo_data(status)
+
+    def get_mf_holdings(self) -> list[Any]:
+        return self.connection.extras.get_mf_holdings()
+
+    def place_mf_order(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Buy mutual fund units — moves real money."""
+        self._require_live_orders()
+        return self.connection.extras.place_mf_order(payload)
+
+    def get_payouts(self) -> list[Any]:
+        return self.connection.extras.get_payouts()
+
+    def initiate_payout(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Withdraw funds — moves real money."""
+        self._require_live_orders()
+        return self.connection.extras.initiate_payout(payload)
+
+    def modify_payout(self, payout_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        self._require_live_orders()
+        return self.connection.extras.modify_payout(payout_id, payload)
+
+    def cancel_payout(self, payout_id: str) -> dict[str, Any]:
+        self._require_live_orders()
+        return self.connection.extras.cancel_payout(payout_id)
+
+    def get_pcr(self, instrument_key: str, expiry: str, date: str, *, bucket_interval: int = 1) -> dict[str, Any]:
+        return self.connection.extras.get_pcr(
+            instrument_key, expiry, date, bucket_interval=bucket_interval
+        )
+
+    def get_max_pain(self, instrument_key: str, expiry: str, date: str, *, bucket_interval: int = 1) -> dict[str, Any]:
+        return self.connection.extras.get_max_pain(
+            instrument_key, expiry, date, bucket_interval=bucket_interval
+        )
+
+    def get_oi(self, instrument_key: str, expiry: str, date: str) -> dict[str, Any]:
+        return self.connection.extras.get_oi(instrument_key, expiry, date)
+
+    def get_fii_flow(self, *, data_type: str = "NSE_FO|INDEX_FUTURES", interval: str = "1D") -> dict[str, Any]:
+        return self.connection.extras.get_fii_flow(data_type=data_type, interval=interval)
+
+    def get_dii_flow(self, *, interval: str = "1D") -> dict[str, Any]:
+        return self.connection.extras.get_dii_flow(interval=interval)
+
+    def get_smartlist_futures(
+        self, *, asset_type: str = "INDEX", category: str = "TOP_TRADED", page_number: int = 1, page_size: int = 20
+    ) -> dict[str, Any]:
+        return self.connection.extras.get_smartlist_futures(
+            asset_type=asset_type, category=category, page_number=page_number, page_size=page_size
+        )
+
+    def get_smartlist_options(
+        self, *, asset_type: str = "INDEX", category: str = "TOP_TRADED", page_number: int = 1, page_size: int = 20
+    ) -> dict[str, Any]:
+        return self.connection.extras.get_smartlist_options(
+            asset_type=asset_type, category=category, page_number=page_number, page_size=page_size
+        )

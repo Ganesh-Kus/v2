@@ -29,19 +29,7 @@ def _make_gateway() -> UpstoxGateway:
     mock_conn.options.get_expiries.return_value = ["2026-07-30", "2026-08-06"]
     mock_conn.options.get_option_chain.return_value = {"strikes": []}
     mock_conn.options.get_expired_options_data.return_value = {"ce": None, "pe": None}
-    mock_conn.orders.place_slice_order.return_value = {"status": "placed"}
-    mock_conn.orders.place_super_order.return_value = {"status": "placed"}
-    mock_conn.orders.cancel_super_order.return_value = {"status": "cancelled"}
-    mock_conn.orders.modify_super_order.return_value = {"status": "modified"}
-    mock_conn.orders.place_forever.return_value = {"status": "placed"}
-    mock_conn.orders.modify_forever.return_value = {"status": "modified"}
-    mock_conn.orders.cancel_forever.return_value = {"status": "cancelled"}
-    mock_conn.orders.get_forever.return_value = []
-    mock_conn.orders.kill_switch.return_value = {"status": "activated"}
-    mock_conn.orders.status_kill_switch.return_value = {"status": "active"}
-    mock_conn.orders.generate_tpin.return_value = {"tpin": "123456"}
-    mock_conn.orders.open_browser_for_tpin.return_value = {"url": "https:// ..."}
-    mock_conn.orders.edis_inquiry.return_value = {"status": "ok"}
+    mock_conn.orders.place_slice_order.return_value = [{"status": "placed"}]
     mock_conn.orders.place_forever.return_value = {"status": "placed"}
     mock_conn.orders.modify_forever.return_value = {"status": "modified"}
     mock_conn.orders.cancel_forever.return_value = {"status": "cancelled"}
@@ -157,30 +145,25 @@ def test_expired_options_data_delegates():
 
 
 def test_place_slice_order_delegates():
+    from decimal import Decimal
+    from uuid import uuid4
+
+    from domain.commands import PlaceOrderCommand
+    from domain.enums import OrderSide, OrderType, TimeInForce
+    from domain.value_objects import CorrelationId, Price, Quantity
+
     gateway = _make_gateway()
-    result = gateway.place_slice_order(command={})
-    gateway.connection.orders.place_slice_order.assert_called_once_with({})
-    assert result is not None
-
-
-def test_place_super_order_delegates():
-    gateway = _make_gateway()
-    result = gateway.place_super_order(body={})
-    gateway.connection.orders.place_super_order.assert_called_once_with({})
-    assert result is not None
-
-
-def test_cancel_super_order_delegates():
-    gateway = _make_gateway()
-    result = gateway.cancel_super_order(order_id="SO123", leg_name="ENTRY")
-    gateway.connection.orders.cancel_super_order.assert_called_once_with("SO123", "ENTRY")
-    assert result is not None
-
-
-def test_modify_super_order_delegates():
-    gateway = _make_gateway()
-    result = gateway.modify_super_order(order_id="SO123", body={})
-    gateway.connection.orders.modify_super_order.assert_called_once_with("SO123", {})
+    command = PlaceOrderCommand(
+        instrument_id=InstrumentId.equity("NSE", "RELIANCE"),
+        side=OrderSide.BUY,
+        order_type=OrderType.LIMIT,
+        quantity=Quantity(value=Decimal("10")),
+        price=Price(value=Decimal("2500.0")),
+        time_in_force=TimeInForce.DAY,
+        correlation_id=CorrelationId(value=uuid4()),
+    )
+    result = gateway.place_slice_order(command)
+    gateway.connection.orders.place_slice_order.assert_called_once_with(command, slice_quantity=None)
     assert result is not None
 
 
@@ -229,31 +212,4 @@ def test_status_kill_switch_delegates():
     gateway = _make_gateway()
     result = gateway.status_kill_switch()
     gateway.connection.orders.status_kill_switch.assert_called_once()
-    assert result is not None
-
-
-# ── eDIS ─────────────────────────────────────────────────────
-
-
-def test_generate_tpin_delegates():
-    iid = InstrumentId.equity("NSE", "RELIANCE")
-    gateway = _make_gateway()
-    result = gateway.generate_tpin(instrument_id=iid)
-    gateway.connection.orders.generate_tpin.assert_called_once_with(iid, "BUY")
-    assert result is not None
-
-
-def test_open_browser_for_tpin_delegates():
-    iid = InstrumentId.equity("NSE", "RELIANCE")
-    gateway = _make_gateway()
-    result = gateway.open_browser_for_tpin(instrument_id=iid)
-    gateway.connection.orders.open_browser_for_tpin.assert_called_once_with(iid, "BUY")
-    assert result is not None
-
-
-def test_edis_inquiry_delegates():
-    iid = InstrumentId.equity("NSE", "RELIANCE")
-    gateway = _make_gateway()
-    result = gateway.edis_inquiry(instrument_id=iid)
-    gateway.connection.orders.edis_inquiry.assert_called_once_with(iid, "BUY")
     assert result is not None

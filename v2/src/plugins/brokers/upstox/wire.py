@@ -123,6 +123,17 @@ class UpstoxWire:
         """Atomic bulk load — see InMemoryInstrumentResolver.load_from_rows."""
         self._resolver.load_from_rows(rows, source=source)
 
+    def register_security(
+        self,
+        instrument_id: InstrumentId,
+        key: str,
+        **kwargs: Any,
+    ) -> None:
+        """Alias for :meth:`register_key` — kept for backward compatibility
+        with code that uses the DhanWire naming convention.
+        """
+        self.register_key(instrument_id, key, **kwargs)
+
     def _canon_iid(self, raw_id: str) -> InstrumentId:
         """Resolve raw Upstox instrument_key to canonical EXCHANGE:SYMBOL InstrumentId.
 
@@ -342,18 +353,6 @@ class UpstoxWire:
             "to_date": to_date,
         }
 
-    def to_ledger_params(
-        self,
-        *,
-        from_date: str,
-        to_date: str,
-    ) -> dict[str, Any]:
-        """Build query params for Upstox ledger GET /ledger."""
-        return {
-            "from_date": from_date,
-            "to_date": to_date,
-        }
-
     def to_margin_calculator_params(
         self,
         instrument_id: InstrumentId,
@@ -389,99 +388,54 @@ class UpstoxWire:
             "quantity": quantity,
         }
 
-    def to_order_by_correlation_id_params(self, correlation_id: str) -> dict[str, Any]:
-        """Build query params for Upstox order lookup by correlation/tag."""
-        return {"tag": correlation_id}
+    def to_gtt_place(self, body: Mapping[str, Any]) -> dict[str, Any]:
+        """Build Upstox GTT payload for ``POST /order/gtt/place`` (HFT host).
 
-    def to_super_order(self, body: Mapping[str, Any]) -> dict[str, Any]:
-        """Build Upstox ``/super/orders`` payload from a caller dict.
-
-        Required keys: instrument_id (InstrumentId), transaction_type,
-        quantity, price, target_price, stop_loss_price. Optional:
-        order_type, product, validity, trailing_jump, correlation_id.
+        Real Upstox GTT shape: ``type`` (SINGLE|MULTIPLE), ``instrument_token``,
+        ``quantity``, ``product``, ``transaction_type``, and a ``rules`` list
+        (each rule: strategy ENTRY/TARGET/STOPLOSS, trigger_type, trigger_price).
+        Required keys: instrument_id, transaction_type, quantity, trigger_price.
+        Optional: rules (caller-built list overrides the single ENTRY rule),
+        order_flag (SINGLE|MULTIPLE), product, correlation_id.
         """
         instrument_id = body["instrument_id"]
         if not isinstance(instrument_id, InstrumentId):
-            raise TypeError("to_super_order requires instrument_id: InstrumentId")
+            raise TypeError("to_gtt_place requires instrument_id: InstrumentId")
+        rules = body.get("rules")
+        if rules is None:
+            rules = [
+                {
+                    "strategy": "ENTRY",
+                    "trigger_type": str(body.get("trigger_type", "IMMEDIATE")).upper(),
+                    "trigger_price": float(body["trigger_price"]),
+                }
+            ]
         payload: dict[str, Any] = {
+            "type": str(body.get("order_flag", "SINGLE")).upper(),
             "instrument_token": self.instrument_key(instrument_id),
-            "transaction_type": str(body["transaction_type"]).upper(),
-            "order_type": str(body.get("order_type", "LIMIT")).upper(),
-            "product": str(body.get("product", "I")).upper(),
-            "validity": str(body.get("validity", "DAY")).upper(),
             "quantity": int(body["quantity"]),
-            "price": float(body["price"]),
-            "target_price": float(body["target_price"]),
-            "stop_loss_price": float(body["stop_loss_price"]),
-            "trailing_jump": float(body.get("trailing_jump", 0)),
+            "product": str(body.get("product", "D")).upper(),
+            "transaction_type": str(body["transaction_type"]).upper(),
+            "rules": rules,
         }
         if body.get("correlation_id"):
             payload["tag"] = str(body["correlation_id"])
         return payload
 
-    def to_modify_super_order(self, order_id: str, body: Mapping[str, Any]) -> dict[str, Any]:
-        """Build Upstox ``/super/orders/{order_id}`` PUT payload.
-
-        Required keys: instrument_id, transaction_type, quantity, price,
-        target_price, stop_loss_price. Optional: order_type, product,
-        validity, trailing_jump, correlation_id.
-        """
-        instrument_id = body["instrument_id"]
-        if not isinstance(instrument_id, InstrumentId):
-            raise TypeError("to_modify_super_order requires instrument_id: InstrumentId")
-        payload: dict[str, Any] = {
-            "instrument_token": self.instrument_key(instrument_id),
-            "transaction_type": str(body["transaction_type"]).upper(),
-            "order_type": str(body.get("order_type", "LIMIT")).upper(),
-            "product": str(body.get("product", "I")).upper(),
-            "validity": str(body.get("validity", "DAY")).upper(),
-            "quantity": int(body["quantity"]),
-            "price": float(body["price"]),
-            "target_price": float(body["target_price"]),
-            "stop_loss_price": float(body["stop_loss_price"]),
-            "trailing_jump": float(body.get("trailing_jump", 0)),
-        }
-        if body.get("correlation_id"):
-            payload["tag"] = str(body["correlation_id"])
-        return payload
-
-    def to_forever(self, body: Mapping[str, Any]) -> dict[str, Any]:
-        """Build Upstox ``/forever/orders`` payload from a caller dict.
-
-        Required keys: instrument_id, transaction_type, quantity, price,
-        trigger_price. Optional: order_type, product, validity, order_flag
-        (SINGLE|OCO), OCO leg fields (price1, trigger_price1, quantity1),
-        correlation_id.
-        """
-        instrument_id = body["instrument_id"]
-        if not isinstance(instrument_id, InstrumentId):
-            raise TypeError("to_forever requires instrument_id: InstrumentId")
-        order_flag = str(body.get("order_flag", "SINGLE")).upper()
-        payload: dict[str, Any] = {
-            "instrument_token": self.instrument_key(instrument_id),
-            "order_flag": order_flag,
-            "transaction_type": str(body["transaction_type"]).upper(),
-            "product": str(body.get("product", "I")).upper(),
-            "order_type": str(body.get("order_type", "LIMIT")).upper(),
-            "validity": str(body.get("validity", "DAY")).upper(),
-            "quantity": int(body["quantity"]),
-            "price": float(body["price"]),
-            "trigger_price": float(body["trigger_price"]),
-        }
-        if order_flag == "OCO":
-            if body.get("price1") is not None:
-                payload["price1"] = float(body["price1"])
-            if body.get("trigger_price1") is not None:
-                payload["trigger_price1"] = float(body["trigger_price1"])
-            if body.get("quantity1") is not None:
-                payload["quantity1"] = int(body["quantity1"])
-        if body.get("correlation_id"):
-            payload["tag"] = str(body["correlation_id"])
-        return payload
-
-    def to_cancel_super_order(self, order_id: str, leg_name: str = "ENTRY") -> dict[str, Any]:
-        """Build query params for Upstox super-order cancel."""
+    def to_gtt_modify(self, order_id: str, body: Mapping[str, Any]) -> dict[str, Any]:
+        """Build Upstox GTT modify payload for ``PUT /order/gtt/modify/{id}`` (HFT host)."""
+        rules = body.get("rules")
+        if rules is None:
+            rules = [
+                {
+                    "strategy": "ENTRY",
+                    "trigger_type": str(body.get("trigger_type", "IMMEDIATE")).upper(),
+                    "trigger_price": float(body["trigger_price"]),
+                }
+            ]
         return {
-            "superOrderId": order_id,
-            "legName": leg_name,
+            "gtt_order_id": order_id,
+            "type": str(body.get("order_flag", "SINGLE")).upper(),
+            "quantity": int(body["quantity"]),
+            "rules": rules,
         }

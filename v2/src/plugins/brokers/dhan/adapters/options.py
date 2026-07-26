@@ -66,13 +66,16 @@ class DhanOptionsAdapter:
                 "UnderlyingSeg": segment,
             },
         )
-        data = native.get("data", {})
-        if isinstance(data, dict):
-            values = data.get("expiryList") or data.get("expiries") or []
-        elif isinstance(data, list):
-            values = data
+        if isinstance(native, list):
+            values = native
         else:
-            values = []
+            data = native.get("data", {})
+            if isinstance(data, dict):
+                values = data.get("expiryList") or data.get("expiries") or []
+            elif isinstance(data, list):
+                values = data
+            else:
+                values = []
         result = [str(v) for v in values]
         logger.info(
             "dhan_expiries_fetched",

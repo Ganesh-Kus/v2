@@ -18,6 +18,7 @@ from plugins.brokers.common.transport import (
     default_retry_config,
 )
 from plugins.brokers.upstox.adapters import (
+    UpstoxExtrasAdapter,
     UpstoxInstrumentAdapter,
     UpstoxMarketDataAdapter,
     UpstoxOptionsAdapter,
@@ -67,15 +68,22 @@ class UpstoxConnection(ConnectionLiveness):
                 retry_config=default_retry_config(),
                 on_auth_failure=self._reauth_on_401,
             )
-        self.orders = UpstoxOrdersAdapter(self.transport, self.wire)
-        self.market_data = UpstoxMarketDataAdapter(self.transport, self.wire)
+        self.orders = UpstoxOrdersAdapter(self.transport, self.wire, config=self.config)
+
+        # Options adapter must be created before load_instruments so that
+        # ensure_fresh() registers instruments through the wire resolver
+        # before any option-chain or expired-options call resolves them.
+        self.options = UpstoxOptionsAdapter(self.transport, self.wire)
+
+        self.market_data = UpstoxMarketDataAdapter(self.transport, self.wire, config=self.config)
         self.portfolio = UpstoxPortfolioAdapter(self.transport, self.wire, config=self.config)
         self.instruments = UpstoxInstrumentAdapter(self.transport, self.wire)
-        self.options = UpstoxOptionsAdapter(self.transport, self.wire)
+        self.extras = UpstoxExtrasAdapter(self.transport, self.wire)
         self.streaming = UpstoxStreamingAdapter(
             wire=self.wire,
             ws_url=self.config.ws_url,
             feed_authorize_url=self.config.feed_authorize_url,
+            portfolio_stream_authorize_url=self.config.portfolio_stream_authorize_url,
             token_provider=self._tokens.ensure_token,
             ws_factory=ws_factory,
         )

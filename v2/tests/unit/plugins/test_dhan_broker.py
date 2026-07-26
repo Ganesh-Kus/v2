@@ -321,15 +321,15 @@ class TestOrdersAdapterPlaceOrder:
 
 
 class TestOrdersAdapterCancelOrder:
-    def test_cancel_order_calls_post(
+    def test_cancel_order_calls_delete(
         self, connection: DhanConnection, fake_transport: FakeTransport
     ) -> None:
-        fake_transport.set_response("/orders/DHAN-CANCEL-1/cancel", {})
+        fake_transport.set_response("/orders/DHAN-CANCEL-1", {})
         oid = OrderId("DHAN-CANCEL-1")
         connection.orders.cancel_order(oid)
-        post_calls = [c for c in fake_transport.calls if c[0] == "POST"]
-        assert len(post_calls) == 1
-        assert "/orders/DHAN-CANCEL-1/cancel" in post_calls[0][1]
+        delete_calls = [c for c in fake_transport.calls if c[0] == "DELETE"]
+        assert len(delete_calls) == 1
+        assert delete_calls[0][1] == "/orders/DHAN-CANCEL-1"
 
 
 # ---------------------------------------------------------------------------
@@ -381,10 +381,10 @@ class TestGatewayDelegation:
     def test_cancel_order_delegates(
         self, gateway: DhanGateway, fake_transport: FakeTransport
     ) -> None:
-        fake_transport.set_response("/orders/DHAN-GW-2/cancel", {})
+        fake_transport.set_response("/orders/DHAN-GW-2", {})
         gateway.cancel_order(OrderId("DHAN-GW-2"))
-        post_calls = [c for c in fake_transport.calls if c[0] == "POST"]
-        assert len(post_calls) == 1
+        delete_calls = [c for c in fake_transport.calls if c[0] == "DELETE"]
+        assert len(delete_calls) == 1
 
     def test_get_order_delegates(
         self, gateway: DhanGateway, fake_transport: FakeTransport

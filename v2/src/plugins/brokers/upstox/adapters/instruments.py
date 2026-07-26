@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from domain.entities import Instrument
 from domain.enums import AssetClass, ExchangeId, InstrumentType, OptionType
+from domain.value_objects import InstrumentId
 from plugins.brokers.upstox.instrument_adapter import to_instrument_id
 from plugins.brokers.upstox.wire import UpstoxWire
 
@@ -209,6 +210,22 @@ class UpstoxInstrumentAdapter:
     def search(self, query: str) -> list[Instrument]:
         q = query.upper()
         return [i for i in self._by_id.values() if q in i.symbol.upper()]
+
+    def list_futures(self, underlying: InstrumentId) -> list[Instrument]:
+        """Future contracts on *underlying*, from the loaded instrument master.
+
+        No live Upstox REST endpoint exists for this (per legacy — futures
+        are discovered from the instrument master, not fetched per-underlying);
+        sorted by expiry ascending (nearest first).
+        """
+        target = underlying.underlying
+        matches = [
+            inst
+            for inst in self._by_id.values()
+            if inst.instrument_id.right == "FUT" and inst.instrument_id.underlying == target
+        ]
+        matches.sort(key=lambda inst: inst.instrument_id.expiry or date.max)
+        return matches
 
     def _to_instrument(self, row: dict[str, Any]) -> Instrument | None:
         instrument_key = str(row.get("instrument_key") or "")

@@ -143,6 +143,10 @@ class Instrument:
     lot_size: Decimal | None = None
     tick_size: Decimal | None = None
 
+    @property
+    def display_symbol(self) -> str:
+        return self.instrument_id.display_symbol
+
 
 @dataclass
 class Account:

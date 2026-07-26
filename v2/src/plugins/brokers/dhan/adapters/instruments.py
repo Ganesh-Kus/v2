@@ -434,6 +434,22 @@ class DhanInstrumentAdapter:
     def resolve(self, instrument_id: InstrumentId) -> Instrument | None:
         return self._by_id.get(instrument_id.value)
 
+    def list_futures(self, underlying: InstrumentId) -> list[Instrument]:
+        """Future contracts on *underlying*, from the loaded instrument master.
+
+        No live Dhan REST endpoint exists for this (per legacy — futures are
+        discovered from the CSV master, not fetched per-underlying); sorted
+        by expiry ascending (nearest first).
+        """
+        target = underlying.underlying
+        matches = [
+            inst
+            for inst in self._by_id.values()
+            if inst.instrument_id.right == "FUT" and inst.instrument_id.underlying == target
+        ]
+        matches.sort(key=lambda inst: inst.instrument_id.expiry or date.max)
+        return matches
+
     def _cleanup_old_cache(self, cache_dir: Path) -> None:
         now = time.time()
         cutoff = now - (_INSTRUMENT_CACHE_CLEANUP_DAYS * 24 * 3600)

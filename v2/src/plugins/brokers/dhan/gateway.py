@@ -38,6 +38,17 @@ DHAN_CAPABILITIES = BrokerCapabilities(
     supported_asset_classes=frozenset(
         {AssetClass.EQUITY, AssetClass.DERIVATIVE, AssetClass.COMMODITY, AssetClass.CURRENCY}
     ),
+    # Honest per-broker flags (verified against real Dhan API in the P0-P1
+    # broker gap-fill pass — see broker_gap_fill_p0-p3 plan).
+    supports_super_order=True,
+    supports_forever_order=True,
+    supports_slice_order=True,  # real server-side POST /orders/slicing
+    supports_edis=True,
+    supports_kill_switch=True,
+    supports_portfolio_stream=False,  # Dhan has no order-update WS; polling only
+    supports_batch_market_data=True,  # POST /marketfeed/ltp|quote
+    supports_future_chain=True,  # derived from the instrument master
+    max_batch_size=1000,
 )
 
 
@@ -112,6 +123,16 @@ class DhanGateway:
     def depth(self, instrument_id: InstrumentId) -> MarketDepth:
         self.ensure_fresh()
         return self.connection.market_data.get_depth(instrument_id)
+
+    def ltp_batch(self, instrument_ids: list[InstrumentId]) -> dict[InstrumentId, Price]:
+        """Native batch LTP via ``POST /marketfeed/ltp`` — single call for multiple symbols."""
+        self.ensure_fresh()
+        return self.connection.market_data.get_batch_ltp(instrument_ids)
+
+    def quote_batch(self, instrument_ids: list[InstrumentId]) -> dict[InstrumentId, Quote]:
+        """Native batch quote via ``POST /marketfeed/quote`` — single call for multiple symbols."""
+        self.ensure_fresh()
+        return self.connection.market_data.get_batch_quote(instrument_ids)
 
     def history(
         self,
@@ -274,6 +295,12 @@ class DhanGateway:
     def search(self, query: str) -> list[Instrument]:
         return self.connection.instruments.search(query)
 
+    def future_chain(self, underlying: InstrumentId) -> list[Instrument]:
+        """Future contracts on *underlying*, from the loaded instrument master
+        (no live REST endpoint for this — Dhan has none)."""
+        self.ensure_fresh()
+        return self.connection.instruments.list_futures(underlying)
+
     def stream(
         self,
         instrument_id: InstrumentId,
@@ -335,11 +362,89 @@ class DhanGateway:
 
     # ── eDIS ──────────────────────────────────────────
 
-    def generate_tpin(self, instrument_id: InstrumentId, txn_type: str = "BUY") -> dict[str, Any]:
-        return self.connection.orders.generate_tpin(instrument_id, txn_type)
+    def generate_tpin(self) -> dict[str, Any]:
+        """Generate TPIN for eDIS authorization via POST /edis/tpin."""
+        return self.connection.orders.generate_tpin()
 
-    def open_browser_for_tpin(self, instrument_id: InstrumentId, txn_type: str = "BUY") -> dict[str, Any]:
-        return self.connection.orders.open_browser_for_tpin(instrument_id, txn_type)
+    def authorize_edis(self, isin: str, quantity: int, exchange: str) -> dict[str, Any]:
+        """Authorize eDIS for selling holdings via POST /edis/authorize."""
+        return self.connection.orders.authorize_edis(isin, quantity, exchange)
 
-    def edis_inquiry(self, instrument_id: InstrumentId, txn_type: str = "BUY") -> dict[str, Any]:
-        return self.connection.orders.edis_inquiry(instrument_id, txn_type)
+    def edis_status(self, isin: str) -> dict[str, Any]:
+        """Check eDIS authorization status via GET /edis/status/{isin}."""
+        return self.connection.orders.edis_status(isin)
+
+    # ── Risk / account (P2) ────────────────────────────
+
+    def exit_all(self) -> dict[str, Any]:
+        """Close all positions and cancel all orders via POST /exitall."""
+        self._require_live_orders()
+        return self.connection.orders.exit_all()
+
+    def configure_pnl_exit(
+        self,
+        *,
+        profit_value: Any = None,
+        loss_value: Any = None,
+        product_types: list[str] | None = None,
+        enable_kill_switch: bool = False,
+    ) -> dict[str, Any]:
+        self._require_live_orders()
+        return self.connection.orders.configure_pnl_exit(
+            profit_value=profit_value,
+            loss_value=loss_value,
+            product_types=product_types,
+            enable_kill_switch=enable_kill_switch,
+        )
+
+    def stop_pnl_exit(self) -> dict[str, Any]:
+        self._require_live_orders()
+        return self.connection.orders.stop_pnl_exit()
+
+    def get_pnl_exit(self) -> dict[str, Any]:
+        return self.connection.orders.get_pnl_exit()
+
+    def place_conditional_trigger(self, body: dict[str, Any]) -> dict[str, Any]:
+        self._require_live_orders()
+        return self.connection.orders.place_conditional_trigger(body)
+
+    def modify_conditional_trigger(self, alert_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        self._require_live_orders()
+        return self.connection.orders.modify_conditional_trigger(alert_id, body)
+
+    def delete_conditional_trigger(self, alert_id: str) -> bool:
+        self._require_live_orders()
+        return self.connection.orders.delete_conditional_trigger(alert_id)
+
+    def get_conditional_trigger(self, alert_id: str) -> dict[str, Any]:
+        return self.connection.orders.get_conditional_trigger(alert_id)
+
+    def get_all_conditional_triggers(self) -> list[Any]:
+        return self.connection.orders.get_all_conditional_triggers()
+
+    def place_alert(self, body: dict[str, Any]) -> dict[str, Any]:
+        self._require_live_orders()
+        return self.connection.orders.place_alert(body)
+
+    def get_alert(self, alert_id: str) -> dict[str, Any]:
+        return self.connection.orders.get_alert(alert_id)
+
+    def list_alerts(self) -> list[Any]:
+        return self.connection.orders.list_alerts()
+
+    def delete_alert(self, alert_id: str) -> bool:
+        self._require_live_orders()
+        return self.connection.orders.delete_alert(alert_id)
+
+    # ── IP management (P2) ─────────────────────────────
+
+    def set_ip(self, ip_address: str, ip_type: str) -> dict[str, Any]:
+        self._require_live_orders()
+        return self.connection.orders.set_ip(ip_address, ip_type)
+
+    def modify_ip(self, ip_address: str, ip_type: str) -> dict[str, Any]:
+        self._require_live_orders()
+        return self.connection.orders.modify_ip(ip_address, ip_type)
+
+    def get_ip(self) -> list[Any]:
+        return self.connection.orders.get_ip()

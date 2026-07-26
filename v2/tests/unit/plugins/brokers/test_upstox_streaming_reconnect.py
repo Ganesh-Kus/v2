@@ -119,7 +119,10 @@ class TestUpstoxStreamingReconnect:
         payload = json.loads(ws.sent[0])
         assert payload["data"]["mode"] == "full_d30"
 
-    def test_replay_subscriptions_resends_order_sub(self) -> None:
+    def test_replay_subscriptions_does_not_touch_market_data_ws_for_orders(self) -> None:
+        # Order-update dispatch now lives on a separate portfolio-stream
+        # socket (see TestUpstoxPortfolioStream below) — registering an
+        # order callback must not send anything on the market-data ws.
         adapter = _make_adapter()
         ws = FakeWs()
         adapter._ws = ws
@@ -127,9 +130,7 @@ class TestUpstoxStreamingReconnect:
 
         adapter._replay_subscriptions()
 
-        assert len(ws.sent) == 1
-        payload = json.loads(ws.sent[0])
-        assert payload["method"] == "sub"
+        assert len(ws.sent) == 0
 
     def test_replay_subscriptions_noop_when_no_ws(self) -> None:
         adapter = _make_adapter()
@@ -196,3 +197,86 @@ class TestUpstoxStreamingReconnect:
 
         mock_disconnect.assert_called_once()
         # The manager's on_disconnect will handle retry logic internally
+
+
+class TestUpstoxPortfolioStream:
+    """Order-update dispatch via the separate authorized portfolio-stream socket."""
+
+    def _make_adapter_with_portfolio_stub(self, ws_factory: Any = None) -> UpstoxStreamingAdapter:
+        adapter = _make_adapter(ws_factory=ws_factory)
+        adapter._authorize_portfolio_ws_url = lambda: "wss://fake.test/portfolio-authorized"
+        return adapter
+
+    def test_stream_order_opens_portfolio_socket_not_market_data(self) -> None:
+        adapter = self._make_adapter_with_portfolio_stub()
+        adapter.stream_order(MagicMock())
+        assert adapter._portfolio_ws is not None
+        assert adapter._ws is None  # market-data socket untouched
+
+    def test_stream_order_registers_callback(self) -> None:
+        adapter = self._make_adapter_with_portfolio_stub()
+        cb = MagicMock()
+        adapter.stream_order(cb)
+        assert adapter._order_cb is cb
+
+    def test_portfolio_feed_raw_dispatches_order_update(self) -> None:
+        wire = MagicMock(spec=UpstoxWire)
+        adapter = UpstoxStreamingAdapter(wire=wire)
+        cb = MagicMock()
+        adapter._order_cb = cb
+        fake_order = MagicMock()
+        wire.to_order.return_value = fake_order
+
+        adapter.portfolio_feed_raw(json.dumps({"type": "order", "data": {"order_id": "O1"}}))
+
+        wire.to_order.assert_called_once_with({"order_id": "O1"})
+        cb.assert_called_once_with(fake_order)
+
+    def test_portfolio_feed_raw_ignores_non_order_updates(self) -> None:
+        wire = MagicMock(spec=UpstoxWire)
+        adapter = UpstoxStreamingAdapter(wire=wire)
+        cb = MagicMock()
+        adapter._order_cb = cb
+
+        adapter.portfolio_feed_raw(json.dumps({"type": "position", "data": {"qty": 10}}))
+
+        wire.to_order.assert_not_called()
+        cb.assert_not_called()
+
+    def test_portfolio_feed_raw_ignores_malformed_json(self) -> None:
+        wire = MagicMock(spec=UpstoxWire)
+        adapter = UpstoxStreamingAdapter(wire=wire)
+        adapter._order_cb = MagicMock()
+
+        adapter.portfolio_feed_raw(b"not json")  # must not raise
+
+    def test_portfolio_feed_raw_decodes_bytes(self) -> None:
+        wire = MagicMock(spec=UpstoxWire)
+        adapter = UpstoxStreamingAdapter(wire=wire)
+        cb = MagicMock()
+        adapter._order_cb = cb
+        fake_order = MagicMock()
+        wire.to_order.return_value = fake_order
+
+        adapter.portfolio_feed_raw(json.dumps({"type": "order_update", "data": {"order_id": "O2"}}).encode())
+
+        cb.assert_called_once_with(fake_order)
+
+    def test_close_also_closes_portfolio_socket(self) -> None:
+        adapter = self._make_adapter_with_portfolio_stub()
+        adapter.stream_order(MagicMock())
+        assert adapter._portfolio_ws is not None
+
+        adapter.close()
+
+        assert adapter._portfolio_ws is None
+
+    def test_handle_portfolio_ws_close_triggers_reconnect(self) -> None:
+        adapter = self._make_adapter_with_portfolio_stub()
+        adapter.stream_order(MagicMock())
+
+        with patch.object(adapter, "_do_portfolio_reconnect"):
+            adapter._handle_portfolio_ws_close()
+
+        assert adapter._portfolio_ws is None
+        assert adapter._portfolio_reconnect_manager.is_connected is False

@@ -15,6 +15,8 @@ from domain.enums import OrderSide, OrderType, ProductType, TimeInForce
 from domain.value_objects import CorrelationId, InstrumentId, OrderId, Price, Quantity
 from plugins.brokers.dhan.extensions import (
     DhanCommonExtensions,
+    DhanDepth20Extension,
+    DhanDepth200Extension,
     DhanForeverOrderExtension,
     DhanSuperOrderExtension,
 )
@@ -25,7 +27,6 @@ from plugins.brokers.dhan.config import DhanConfig
 def _make_gateway() -> DhanGateway:
     config = DhanConfig(allow_live_orders=True)
     gateway = DhanGateway(config=config)
-    # Replace real connection with a mock
     mock_conn = MagicMock()
     mock_conn.orders.place_super_order.return_value = {"status": "placed"}
     mock_conn.orders.cancel_super_order.return_value = {"status": "cancelled"}
@@ -38,6 +39,9 @@ def _make_gateway() -> DhanGateway:
     mock_conn.orders.status_kill_switch.return_value = {"status": "active"}
     mock_conn.portfolio.get_fund_limits.return_value = {"equity": 10000}
     mock_conn.portfolio.get_margin_requirement.return_value = {"margin": 5000}
+    mock_conn.options.get_expiries.return_value = ["2026-07-30", "2026-08-06"]
+    mock_conn.options.get_option_chain.return_value = {"strikes": []}
+    mock_conn.options.get_expired_options_data.return_value = {"ce": None, "pe": None}
     gateway.connection = mock_conn
     return gateway
 
@@ -55,7 +59,7 @@ def _make_command() -> PlaceOrderCommand:
     )
 
 
-# ── DhanSuperOrderExtension ──────────────────────────────
+# ── DhanSuperOrderExtension ──────────────────────
 
 
 def test_super_order_extension_is_registered():
@@ -91,7 +95,7 @@ def test_super_order_extension_modify():
     assert result is not None
 
 
-# ── DhanForeverOrderExtension ──────────────────────────────
+# ── DhanForeverOrderExtension ──────────────────────
 
 
 def test_forever_order_extension_is_registered():
@@ -133,7 +137,7 @@ def test_forever_order_extension_list():
     assert result == []
 
 
-# ── DhanCommonExtensions ──────────────────────────────────
+# ── DhanCommonExtensions ──────────────────────────
 
 
 def test_common_extensions_is_registered():
@@ -165,3 +169,27 @@ def test_common_extensions_margin_calculator():
     result = ext.margin_calculator(body={})
     gateway.connection.portfolio.get_margin_requirement.assert_called_once_with({})
     assert result is not None
+
+
+# ── DhanDepthExtensions ───────────────────────────
+
+
+def test_depth_20_extension_is_registered():
+    gateway = _make_gateway()
+    ext = gateway.extension(DhanDepth20Extension)
+    assert isinstance(ext, DhanDepth20Extension)
+    assert ext._broker_name == "dhan"
+    assert ext._levels == 20
+
+
+def test_depth_200_extension_is_registered():
+    gateway = _make_gateway()
+    ext = gateway.extension(DhanDepth200Extension)
+    assert isinstance(ext, DhanDepth200Extension)
+    assert ext._broker_name == "dhan"
+    assert ext._levels == 200
+
+
+def test_depth_extension_names_are_distinct():
+    assert DhanDepth20Extension._level_name == "depth_20"
+    assert DhanDepth200Extension._level_name == "depth_200"

@@ -59,8 +59,11 @@ class DhanSuperOrderExtension:
                 "transaction_type": command.side.name,
                 "quantity": command.quantity.value,
                 "price": float(command.price.value) if command.price else 0,
-                "target_price": 0,
-                "stop_loss_price": 0,
+                "target_price": float(command.trigger_price.value) if command.trigger_price else 0,
+                # NOTE: trigger_price is used for both target and stop-loss
+                # because PlaceOrderCommand only exposes a single trigger_price.
+                # A separate target_price field would be needed for true bracket semantics.
+                "stop_loss_price": float(command.trigger_price.value) if command.trigger_price else 0,
             },
         )
 

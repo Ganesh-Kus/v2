@@ -8,12 +8,11 @@ received (including the first) is binary protobuf, not JSON. See
 below for the auth flow (including a Cloudflare bot-management gap with
 no legacy equivalent to port — see its docstring).
 
-Order-update dispatch is intentionally NOT wired here: Upstox's real
-order-update stream is a separate authorized WebSocket (the "portfolio
-stream"), never mixed into this market-data feed's binary frames.
-``stream_order()``/``_order_cb`` registration is kept for interface
-parity but is inert until a dedicated portfolio-stream connection is
-built (a separate, larger piece of work, not in scope here).
+Order-update dispatch (``stream_order()``) opens a *separate* authorized
+WebSocket — the "portfolio stream" — never mixed into this market-data
+feed's binary frames. Unlike the market-data feed, the portfolio stream
+sends plain JSON text frames (``{"type": "order", "data": {...}}``), not
+protobuf.
 """
 
 from __future__ import annotations
@@ -75,6 +74,9 @@ class UpstoxStreamingAdapter:
         wire: UpstoxWire,
         ws_url: str = "wss://api.upstox.com/v2/feed/market-data-feed",
         feed_authorize_url: str = "https://api.upstox.com/v3/feed/market-data-feed/authorize",
+        portfolio_stream_authorize_url: str = (
+            "https://api.upstox.com/v2/feed/portfolio-stream-feed/authorize"
+        ),
         token_provider: Callable[[], str] | None = None,
         ws_factory: WsFactory | None = None,
         reconnect_config: ReconnectConfig | None = None,
@@ -82,6 +84,7 @@ class UpstoxStreamingAdapter:
         self._wire = wire
         self._ws_url = ws_url  # unused by the real path; kept for compatibility
         self._feed_authorize_url = feed_authorize_url
+        self._portfolio_stream_authorize_url = portfolio_stream_authorize_url
         self._token_provider = token_provider or (lambda: "")
         self._ws_factory = ws_factory
         self._quote_subs: dict[str, OnQuote | None] = {}
@@ -90,7 +93,9 @@ class UpstoxStreamingAdapter:
         self._depth_modes: dict[str, str] = {}
         self._last_depth: dict[str, MarketDepth] = {}
         self._ws: Any | None = None
+        self._portfolio_ws: Any | None = None
         self._reconnect_manager = WsReconnectManager(reconnect_config)
+        self._portfolio_reconnect_manager = WsReconnectManager(reconnect_config)
 
     def stream_depth(
         self, instrument_id: InstrumentId, on_depth: OnDepth | None = None, *, levels: int = 20
@@ -130,7 +135,7 @@ class UpstoxStreamingAdapter:
 
     def stream_order(self, on_order: OnOrder | None = None) -> None:
         self._order_cb = on_order
-        self._ensure_ws()
+        self._ensure_portfolio_ws()
 
     def feed_raw(self, raw: bytes) -> None:
         """Decode one real binary protobuf WS frame and dispatch callbacks.
@@ -161,16 +166,20 @@ class UpstoxStreamingAdapter:
         if self._ws is not None and hasattr(self._ws, "close"):
             self._ws.close()
         self._ws = None
+        if self._portfolio_ws is not None and hasattr(self._portfolio_ws, "close"):
+            self._portfolio_ws.close()
+        self._portfolio_ws = None
 
-    def _authorize_ws_url(self) -> str:
-        """REST-authorize a fresh, short-lived WS URL.
+    def _authorize(self, authorize_url: str) -> str:
+        """REST-authorize a fresh, short-lived WS URL against *authorize_url*.
 
         Confirmed live: the real v3 feed requires a fresh authorization on
         every connect (including every reconnect) — there is no static
-        URL+token the way v2 previously assumed.
+        URL+token the way v2 previously assumed. Shared by both the
+        market-data feed and the portfolio (order-update) stream.
         """
         req = urllib.request.Request(
-            self._feed_authorize_url,
+            authorize_url,
             headers={
                 "Authorization": f"Bearer {self._token_provider()}",
                 "Accept": "application/json",
@@ -182,8 +191,14 @@ class UpstoxStreamingAdapter:
         data = body.get("data", {}) if isinstance(body, dict) else {}
         url = data.get("authorized_redirect_uri") or data.get("authorizedRedirectUri")
         if not url:
-            raise RuntimeError(f"Upstox feed authorize returned no URL: {body!r}")
+            raise RuntimeError(f"Upstox authorize ({authorize_url}) returned no URL: {body!r}")
         return str(url)
+
+    def _authorize_ws_url(self) -> str:
+        return self._authorize(self._feed_authorize_url)
+
+    def _authorize_portfolio_ws_url(self) -> str:
+        return self._authorize(self._portfolio_stream_authorize_url)
 
     def _ensure_ws(self) -> None:
         if self._ws is not None or self._ws_factory is None:
@@ -238,8 +253,6 @@ class UpstoxStreamingAdapter:
         for instrument_id_str in self._depth_subs:
             mode = self._depth_modes.get(instrument_id_str, "full")
             self._send_subscribe(InstrumentId.parse(instrument_id_str), mode=mode)
-        if self._order_cb is not None:
-            self._send_order_subscribe()
 
     def _send_subscribe(self, instrument_id: InstrumentId, *, mode: str = "full") -> None:
         if self._ws is not None and hasattr(self._ws, "send"):
@@ -250,10 +263,70 @@ class UpstoxStreamingAdapter:
                 "data": {"mode": mode, "instrumentKeys": [key]},
             }))
 
-    def _send_order_subscribe(self) -> None:
-        if self._ws is not None and hasattr(self._ws, "send"):
-            self._ws.send(json.dumps({
-                "guid": "tx",
-                "method": "sub",
-                "data": {"mode": "full", "instrumentKeys": []},
-            }))
+    # ── Portfolio (order-update) stream — separate socket, JSON frames ──────
+
+    def _ensure_portfolio_ws(self) -> None:
+        if self._portfolio_ws is not None or self._ws_factory is None:
+            return
+        url = self._authorize_portfolio_ws_url()
+        self._portfolio_ws = self._ws_factory(url)
+        self._portfolio_reconnect_manager.on_connect()
+        if hasattr(self._portfolio_ws, "recv"):
+            threading.Thread(target=self._portfolio_receive_loop, daemon=True).start()
+
+    def portfolio_feed_raw(self, raw: bytes | str) -> None:
+        """Decode one JSON portfolio-stream frame and dispatch ``on_order``.
+
+        Only ``order``-type updates are mapped to a domain ``Order`` and
+        dispatched — position/holding/GTT update types are received but not
+        yet surfaced (no callback exists for them on this adapter).
+        """
+        if isinstance(raw, (bytes, bytearray)):
+            try:
+                raw = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                return
+        try:
+            msg = json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            return
+        if not isinstance(msg, dict):
+            return
+        update_type = str(msg.get("type") or msg.get("update_type") or "")
+        payload = msg.get("data")
+        if not isinstance(payload, dict) or "order" not in update_type.lower():
+            return
+        if self._order_cb is not None:
+            try:
+                self._order_cb(self._wire.to_order(payload))
+            except Exception:
+                logger.warning("upstox_portfolio_order_dispatch_failed", exc_info=True)
+
+    def _portfolio_receive_loop(self) -> None:
+        ws = self._portfolio_ws
+        while ws is not None and ws is self._portfolio_ws:
+            try:
+                raw = ws.recv()
+            except Exception as exc:
+                logger.warning(
+                    "upstox_portfolio_ws_recv_failed", exc_info=True, extra={"error": str(exc)}
+                )
+                self._portfolio_ws = None
+                self._handle_portfolio_ws_close()
+                return
+            try:
+                self.portfolio_feed_raw(raw)
+            except Exception:
+                logger.warning("upstox_portfolio_feed_raw_dispatch_failed", exc_info=True)
+
+    def _handle_portfolio_ws_close(self, close_code: int = 0, close_msg: str = "") -> None:
+        self._portfolio_reconnect_manager.on_close()
+        self._portfolio_ws = None
+        thread = threading.Thread(target=self._do_portfolio_reconnect, daemon=True)
+        thread.start()
+
+    def _do_portfolio_reconnect(self) -> None:
+        self._portfolio_reconnect_manager.on_disconnect(
+            reconnect_fn=self._ensure_portfolio_ws,
+            replay_fn=lambda: None,  # no subscribe message needed once connected
+        )

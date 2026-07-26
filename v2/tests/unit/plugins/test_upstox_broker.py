@@ -280,17 +280,18 @@ class TestOrdersAdapterPlaceOrder:
         self, connection: UpstoxConnection, fake_transport: FakeTransport
     ) -> None:
         fake_transport.set_response(
-            "/order/place", {"data": {"order_id": "UPX-NEW-1"}}
+            "https://api-hft.upstox.com/v3/order/place", {"data": {"order_id": "UPX-NEW-1"}}
         )
         # Register instrument key so wire can resolve
         connection.wire.register_key(InstrumentId.parse("NSE:RELIANCE"), "NSE_EQ:RELIANCE")
         cmd = _sample_command()
         oid = connection.orders.place_order(cmd)
         assert oid == OrderId("UPX-NEW-1")
-        # Verify POST was called
+        # Verify POST was called against the HFT host (place/modify/cancel/details
+        # all route through api-hft.upstox.com, not the v2 market-data host).
         post_calls = [c for c in fake_transport.calls if c[0] == "POST"]
         assert len(post_calls) == 1
-        assert post_calls[0][1] == "/order/place"
+        assert post_calls[0][1] == "https://api-hft.upstox.com/v3/order/place"
         body = post_calls[0][2].get("json", {})
         assert body["instrument_token"] == "NSE_EQ:RELIANCE"
         assert body["transaction_type"] == "BUY"
@@ -299,7 +300,7 @@ class TestOrdersAdapterPlaceOrder:
         self, connection: UpstoxConnection, fake_transport: FakeTransport
     ) -> None:
         fake_transport.set_response(
-            "/order/place", {"data": {"order_id": "UPX-CACHE-1"}}
+            "https://api-hft.upstox.com/v3/order/place", {"data": {"order_id": "UPX-CACHE-1"}}
         )
         connection.wire.register_key(InstrumentId.parse("NSE:RELIANCE"), "NSE_EQ:RELIANCE")
         cmd = _sample_command()
@@ -316,12 +317,12 @@ class TestOrdersAdapterCancelOrder:
     def test_cancel_order_calls_delete(
         self, connection: UpstoxConnection, fake_transport: FakeTransport
     ) -> None:
-        fake_transport.set_response("/order/cancel", {})
+        fake_transport.set_response("https://api-hft.upstox.com/v3/order/cancel", {})
         oid = OrderId("UPX-CANCEL-1")
         connection.orders.cancel_order(oid)
         delete_calls = [c for c in fake_transport.calls if c[0] == "DELETE"]
         assert len(delete_calls) == 1
-        assert delete_calls[0][1] == "/order/cancel"
+        assert delete_calls[0][1] == "https://api-hft.upstox.com/v3/order/cancel"
 
 
 # ---------------------------------------------------------------------------
@@ -334,20 +335,18 @@ class TestOrdersAdapterGetOrder:
         self, connection: UpstoxConnection, fake_transport: FakeTransport
     ) -> None:
         fake_transport.set_response(
-            "/order/history",
+            "https://api-hft.upstox.com/v3/order/details",
             {
-                "data": [
-                    {
-                        "order_id": "UPX-HIST-1",
-                        "instrument_token": "NSE_EQ:RELIANCE",
-                        "transaction_type": "BUY",
-                        "order_type": "LIMIT",
-                        "quantity": 10,
-                        "price": 2500.0,
-                        "status": "complete",
-                        "filled_quantity": 10,
-                    }
-                ]
+                "data": {
+                    "order_id": "UPX-HIST-1",
+                    "instrument_token": "NSE_EQ:RELIANCE",
+                    "transaction_type": "BUY",
+                    "order_type": "LIMIT",
+                    "quantity": 10,
+                    "price": 2500.0,
+                    "status": "complete",
+                    "filled_quantity": 10,
+                }
             },
         )
         oid = OrderId("UPX-HIST-1")
@@ -355,7 +354,8 @@ class TestOrdersAdapterGetOrder:
         assert order.order_id == OrderId("UPX-HIST-1")
         assert order.status == OrderStatus.FILLED
         get_calls = [c for c in fake_transport.calls if c[0] == "GET"]
-        assert any("/order/history" in c[1] for c in get_calls)
+        assert any(c[1] == "https://api-hft.upstox.com/v3/order/details" for c in get_calls)
+        assert any(c[2].get("params") == {"order_id": "UPX-HIST-1"} for c in get_calls)
 
 
 # ---------------------------------------------------------------------------
@@ -368,7 +368,7 @@ class TestGatewayDelegation:
         self, gateway: UpstoxGateway, fake_transport: FakeTransport
     ) -> None:
         fake_transport.set_response(
-            "/order/place", {"data": {"order_id": "UPX-GW-1"}}
+            "https://api-hft.upstox.com/v3/order/place", {"data": {"order_id": "UPX-GW-1"}}
         )
         gateway.connection.wire.register_key(
             InstrumentId.parse("NSE:RELIANCE"), "NSE_EQ:RELIANCE"
@@ -380,7 +380,7 @@ class TestGatewayDelegation:
     def test_cancel_order_delegates(
         self, gateway: UpstoxGateway, fake_transport: FakeTransport
     ) -> None:
-        fake_transport.set_response("/order/cancel", {})
+        fake_transport.set_response("https://api-hft.upstox.com/v3/order/cancel", {})
         gateway.cancel_order(OrderId("UPX-GW-2"))
         delete_calls = [c for c in fake_transport.calls if c[0] == "DELETE"]
         assert len(delete_calls) == 1
