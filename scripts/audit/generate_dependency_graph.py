@@ -17,35 +17,38 @@ from __future__ import annotations
 import argparse
 import ast
 import json
-import sys
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
+SRC = ROOT / "src"
 
 # Top-level modules to track
 MODULES = [
+    "application",
+    "config",
     "domain",
     "infrastructure",
-    "brokers/common",
-    "brokers/providers/dhan",
-    "brokers/providers/upstox",
-    "brokers/providers/paper",
+    "interface",
+    "plugins/brokers/common",
+    "plugins/brokers/dhan",
+    "plugins/brokers/upstox",
+    "plugins/brokers/paper",
+    "plugins/exchanges",
     "datalake",
-    "analytics",
-    "cli",
+    "application/analytics",
+    "runtime",
+    "shared",
+    "tradex",
 ]
 
 # Map sub-packages to their parent module for coarse-grained grouping.
 SUB_TO_MODULE: dict[str, str] = {}
 for m in MODULES:
-    for py in (ROOT / m).rglob("*.py"):
-        try:
-            rel = str(py.relative_to(ROOT).with_suffix(""))
-            SUB_TO_MODULE[rel.replace("/", ".")] = m
-        except Exception:
-            pass
+    for py in (SRC / m).rglob("*.py"):
+        rel = str(py.relative_to(SRC).with_suffix(""))
+        SUB_TO_MODULE[rel.replace("/", ".")] = m
     # Also register the module itself
     SUB_TO_MODULE[m.replace("/", ".")] = m
 
@@ -63,13 +66,11 @@ def _build_graph() -> dict[str, set[str]]:
     """Build adjacency map: {module: {imported_modules}}."""
     graph: dict[str, set[str]] = defaultdict(set)
 
-    for py_file in ROOT.rglob("*.py"):
+    for py_file in SRC.rglob("*.py"):
         if "__pycache__" in str(py_file):
             continue
-        if ".mypy_cache" in str(py_file):
-            continue
 
-        rel_path = str(py_file.relative_to(ROOT).with_suffix("")).replace("/", ".")
+        rel_path = str(py_file.relative_to(SRC).with_suffix("")).replace("/", ".")
         source_module = _module_of(rel_path)
         if source_module is None:
             continue

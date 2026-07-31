@@ -1,114 +1,53 @@
-"""Single composition-root resolver for execution capabilities.
-
-Constitution: only this module may branch on ExecutionTargetKind / mode strings
-when wiring the kernel (P12, ``02a-runtime-execution-model.md`` §5).
-"""
+"""Execution target resolution — FillSource + Clock by Environment (sole mode branch)."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from decimal import Decimal
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-from domain.ports.execution_target import ExecutionTarget, ExecutionTargetKind
-
-if TYPE_CHECKING:
-    from application.oms.context import TradingContext
-
-
-def resolve_execution_target(
-    kind: ExecutionTargetKind | str,
-    *,
-    gateway: Any | None = None,
-    order_id_prefix: str | None = None,
-    quote_fn: Callable[[str, str], Decimal] | None = None,
-) -> ExecutionTarget:
-    """Wire the active ExecutionTarget for the session.
-
-    Args:
-        kind: Capability enum or config string (replay/backtest/paper/live).
-        gateway: Required for LIVE — broker order gateway.
-        order_id_prefix: Override sim order id prefix (paper/bt).
-        quote_fn: Optional LTP resolver for PAPER fills.
-
-    Returns:
-        ExecutionTarget satisfying domain port (FillSource adapters implement it).
-    """
-    if isinstance(kind, str):
-        kind = ExecutionTargetKind.from_str(kind)
-
-    if kind is ExecutionTargetKind.LIVE:
-        from runtime.execution_config import assert_live_lift_preconditions
-
-        assert_live_lift_preconditions()
-        if gateway is None:
-            raise ValueError("Live execution target requires a broker gateway")
-        from application.execution.fill_source import BrokerFillSource
-
-        return BrokerFillSource(gateway, kind=ExecutionTargetKind.LIVE)
-
-    if kind is ExecutionTargetKind.PAPER:
-        from application.execution.fill_source import PaperFillSource
-
-        prefix = order_id_prefix or _default_prefix(kind)
-        return PaperFillSource(
-            quote_fn=quote_fn,
-            order_id_prefix=prefix,
-            kind=kind,
-        )
-
-    from application.execution.fill_source import SimulatedFillSource
-
-    prefix = order_id_prefix or _default_prefix(kind)
-    return SimulatedFillSource(order_id_prefix=prefix, kind=kind)
+from application.execution.fill_sources import (
+    BrokerFillSource,
+    PaperFillSource,
+    ReplayFillSource,
+    SimulatedFillSource,
+)
+from application.execution.protocols import FillSource
+from config.schema import Environment
+from infrastructure.clock import FakeClock, SystemClock
 
 
-def resolve_simulated_oms_adapter(
-    kind: ExecutionTargetKind | str,
-    trading_context: TradingContext,
-) -> Any:
-    """Legacy backtest/replay adapter — delegates target resolution to this module."""
-    from application.execution.oms_backtest_adapter import SimulatedOMSAdapter
-
-    if isinstance(kind, str):
-        kind = ExecutionTargetKind.from_str(kind)
-
-    if kind is ExecutionTargetKind.LIVE:
-        raise ValueError(
-            "Live mode must use ExecutionEngine with BrokerFillSource, "
-            "not SimulatedOMSAdapter"
-        )
-
-    prefix = _default_prefix(kind)
-    return SimulatedOMSAdapter(trading_context, order_id_prefix=prefix, kind=kind)
+def _env(environment: Environment | str) -> Environment:
+    if isinstance(environment, Environment):
+        return environment
+    return Environment(str(environment))
 
 
-def build_execution_engine(
-    trading_context: TradingContext,
-    kind: ExecutionTargetKind | str,
-    *,
-    gateway: Any | None = None,
-    order_id_prefix: str | None = None,
-) -> Any:
-    """Build ExecutionEngine with constitution-resolved target."""
-    from application.execution.execution_engine import ExecutionEngine
-
-    target = resolve_execution_target(
-        kind,
-        gateway=gateway,
-        order_id_prefix=order_id_prefix,
-    )
-    return ExecutionEngine(target, trading_context)
-
-
-def _default_prefix(kind: ExecutionTargetKind) -> str:
-    if kind is ExecutionTargetKind.PAPER:
-        return "paper"
-    return "bt"
+def resolve_fill_source(
+    environment: Environment | str,
+    broker_adapter: Any | None = None,
+) -> FillSource:
+    """Map Environment → Simulated | Paper | Broker | Replay FillSource."""
+    env = _env(environment)
+    if env is Environment.BACKTEST:
+        return SimulatedFillSource()
+    if env is Environment.PAPER:
+        # Paper execution is structurally broker-free.  A broker adapter may
+        # still be available for read-only market data, but it must never be
+        # reachable by the paper order path.
+        return PaperFillSource()
+    if env is Environment.LIVE:
+        return BrokerFillSource(adapter=broker_adapter)
+    if env is Environment.REPLAY:
+        return ReplayFillSource()
+    msg = f"unsupported environment: {env!r}"
+    raise ValueError(msg)
 
 
-__all__ = [
-    "build_execution_engine",
-    "resolve_execution_target",
-    "resolve_simulated_oms_adapter",
-]
+def resolve_clock(environment: Environment | str) -> SystemClock | FakeClock:
+    """REPLAY/BACKTEST → FakeClock; PAPER/LIVE → SystemClock."""
+    env = _env(environment)
+    if env in (Environment.REPLAY, Environment.BACKTEST):
+        return FakeClock()
+    if env in (Environment.PAPER, Environment.LIVE):
+        return SystemClock()
+    msg = f"unsupported environment: {env!r}"
+    raise ValueError(msg)

@@ -5,8 +5,8 @@ Proves the InstrumentId -> wire (security_id/segment) mapping resolves to the
 broker's own ids and that live market data comes back for each asset class.
 Uses DhanGateway as the only standard interface (no direct HTTP / wire poking).
 
-Usage (from v2/):
-  env -u PYTHONPATH PYTHONPATH=src <venv>/bin/python ../scripts/verify/verify_dhan_live_data.py
+Usage (from the repository root):
+  env -u PYTHONPATH PYTHONPATH=src <venv>/bin/python scripts/verify/verify_dhan_live_data.py
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ def main() -> int:
 
     gw = DhanGateway(config=DhanConfig.from_env())
     gw.connect()
-    if not gw.authenticate():
+    if not gw._authenticate():
         print(f"FAIL authenticate: {getattr(gw.connection, '_last_auth_error', None)!r}")
         return 1
     print("PASS authenticate")

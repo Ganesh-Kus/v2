@@ -4,7 +4,7 @@
 Usage:
     python scripts/capability_report.py
     python scripts/capability_report.py --surface cli
-    python scripts/capability_report.py --markdown docs/audits/CAPABILITY_COVERAGE_MATRIX.md
+    python scripts/capability_report.py --markdown reports/audits/CAPABILITY_COVERAGE_MATRIX.md
     python scripts/capability_report.py --fail-on P0
 """
 

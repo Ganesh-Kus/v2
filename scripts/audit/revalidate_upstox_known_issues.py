@@ -7,7 +7,7 @@ evidence to markdown. No order placement or write operations.
 Usage::
 
     venv/bin/python scripts/revalidate_upstox_known_issues.py \\
-        --output docs/audits/UPSTOX_REVALIDATION_EVIDENCE.md
+        --output reports/audits/UPSTOX_REVALIDATION_EVIDENCE.md
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 ENV_PATH = PROJECT_ROOT / ".env.upstox"
-DEFAULT_OUTPUT = PROJECT_ROOT / "docs" / "audits" / "UPSTOX_REVALIDATION_EVIDENCE.md"
+DEFAULT_OUTPUT = PROJECT_ROOT / "reports" / "audits" / "UPSTOX_REVALIDATION_EVIDENCE.md"
 
 
 def _load_env() -> bool:

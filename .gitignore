@@ -73,7 +73,22 @@ analytics_cache/
 market_data/_quarantine/
 
 # Archives and backups
-archive/
+# Legacy source/test archives are intentionally tracked.
+archive/*
+!archive/
+!archive/legacy-src/
+!archive/legacy-src/**
+!archive/legacy-tests/
+!archive/legacy-tests/**
+!archive/legacy-build/
+!archive/legacy-build/**
+!archive/legacy-github-workflows/
+!archive/legacy-github-workflows/**
+!archive/legacy-scripts/
+!archive/legacy-scripts/**
+
+# Generated CI and audit reports
+reports/
 
 graphify-out/
 src/graphify-out/
@@ -91,14 +106,6 @@ runtime-dev/
 /runtime/*.sqlite-wal
 /runtime/event-log/
 
-# V2 process runtime state (tokens, cooldowns — never commit)
-v2/runtime/*.json
-v2/runtime/*.lock
-v2/runtime/*.log
-v2/runtime/*.sqlite
-v2/runtime/*.sqlite-shm
-v2/runtime/*.sqlite-wal
-
 # Process state under src/runtime package dir (locks, tokens, event logs)
 src/runtime/*.json
 src/runtime/*.lock
@@ -108,10 +115,16 @@ src/runtime/*.sqlite-shm
 src/runtime/*.sqlite-wal
 src/runtime/event-log/
 
-# Token state files that may be created inside src/brokers/* (should live in runtime/ instead)
-src/brokers/runtime/*.json
-src/brokers/runtime/*.lock
-src/brokers/runtime/*.log
+# Broker runtime state and downloaded instrument masters
+src/runtime/*-instruments-*.json.gz
+src/runtime/*-instruments-*.csv
+src/runtime/*-token-state.json
+src/runtime/*-totp-cooldown.json
+src/runtime/*.lock
+src/runtime/*.log
+src/runtime/*.sqlite
+src/runtime/*.sqlite-shm
+src/runtime/*.sqlite-wal
 
 # Canonical token storage (migration target for src/brokers/runtime/ token files)
 ~/.tradex/tokens/

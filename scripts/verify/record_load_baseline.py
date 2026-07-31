@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Record paper load-test baselines (TOS-P7-002).
 
-Writes JSON under docs/certification/baselines/. Uses synthetic timings when
+Writes JSON under reports/certification/baselines/. Uses synthetic timings when
 no live broker is available so CI can regenerate the artifact offline.
 """
 

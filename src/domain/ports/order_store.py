@@ -1,23 +1,39 @@
-"""Order store port — application boundary for durable order persistence."""
+"""OrderStore protocol — order persistence abstraction for ExecutionEngine.
+
+Allows the engine to store/retrieve orders without depending on a specific
+storage implementation (in-memory, Redis, SQLite, etc.).
+"""
 
 from __future__ import annotations
 
 from typing import Protocol, runtime_checkable
 
-from domain.entities.order import Order
+from domain.entities import Order
+from domain.value_objects import CorrelationId, OrderId
 
 
 @runtime_checkable
-class OrderStorePort(Protocol):
-    """Application boundary for the durable order store.
+class OrderStore(Protocol):
+    """Protocol for order storage."""
 
-    The OMS depends on this port; the concrete ``SqliteOrderStore`` is
-    injected by a composition root (cli / api / brokers.common), never
-    constructed inside ``application``.
-    """
+    def upsert(self, order: Order) -> None:
+        """Insert or update an order."""
+        ...
 
-    def upsert(self, order: Order) -> None: ...
+    def get(self, order_id: OrderId) -> Order | None:
+        """Retrieve an order by its ID."""
+        ...
 
-    def load_all(self) -> list[Order]: ...
+    def get_by_correlation(self, correlation_id: CorrelationId) -> Order | None:
+        """Retrieve an order by its correlation ID."""
+        ...
 
-    def close(self) -> None: ...
+    def all_orders(self) -> list[Order]:
+        """Return all stored orders."""
+        ...
+
+
+# Backward-compatible alias
+OrderStorePort = OrderStore
+
+__all__ = ["OrderStore", "OrderStorePort"]

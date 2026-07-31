@@ -3,32 +3,32 @@
 # Format: path_pattern @owner1 @owner2
 
 # Core broker infrastructure
-brokers/common/ @lead-engineer
-brokers/common/event_bus/ @lead-engineer @sre
-brokers/common/oms/ @lead-engineer @quant-lead
+src/plugins/brokers/common/ @lead-engineer
+src/plugins/brokers/common/event_bus/ @lead-engineer @sre
+src/plugins/brokers/common/oms/ @lead-engineer @quant-lead
 
 # Broker adapters
-brokers/dhan/ @lead-engineer
-brokers/upstox/ @lead-engineer
-brokers/paper/ @lead-engineer @qa-lead
+src/plugins/brokers/dhan/ @lead-engineer
+src/plugins/brokers/upstox/ @lead-engineer
+src/plugins/brokers/paper/ @lead-engineer @qa-lead
 
 # Analytics layer
-analytics/ @quant-lead
-analytics/scanner/ @quant-lead
-analytics/replay/ @quant-lead @lead-engineer
-analytics/backtest/ @quant-lead
-analytics/strategy/ @quant-lead
+src/application/analytics/ @quant-lead
+src/application/analytics/scanner/ @quant-lead
+src/application/analytics/replay/ @quant-lead @lead-engineer
+src/application/analytics/backtest/ @quant-lead
+src/application/analytics/strategy/ @quant-lead
 
 # Data lake
-datalake/ @lead-engineer
-datalake/api/ @lead-engineer @sre
-datalake/gateway.py @lead-engineer
+src/datalake/ @lead-engineer
+src/datalake/api/ @lead-engineer @sre
+src/datalake/gateway.py @lead-engineer
 
 # CLI
-cli/ @lead-engineer
+src/tradex/ @lead-engineer
 
-# Frontend
-frontend/ @frontend-lead
+# Web assets
+web/ @frontend-lead
 
 # CI/CD and infrastructure
 .github/workflows/ @lead-engineer @sre

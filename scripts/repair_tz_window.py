@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Delete timezone-mislabeled candles (the Dhan/Upstox -5:30h shift bug,
-fixed in brokers/providers/dhan/data/historical.py and domain/candles/historical.py)
+fixed in src/plugins/brokers/dhan and src/domain/candles/historical.py)
 in a given date window, per symbol.
 
 This is the delete half of the repair -- run scripts/sync_datalake.py
@@ -23,7 +23,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import pandas as pd
 import pyarrow as pa
-
 from datalake.core.io import atomic_parquet_write
 from datalake.core.paths import symbol_partition_path
 from datalake.core.schema import enforce_canonical_schema

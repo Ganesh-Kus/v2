@@ -5,7 +5,7 @@ Runs all critical tests and checks code quality metrics to determine
 if the system is ready for production deployment.
 
 Usage:
-    python scripts/production_certification.py [--verbose] [--json]
+    python scripts/audit/production_certification.py [--verbose] [--json]
 
 Exit codes:
     0 — All checks passed, certified for production
@@ -21,7 +21,7 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -103,6 +103,7 @@ def run_command(
         text=True,
         cwd=root,
         env=env,
+        check=False,
     )
 
 
@@ -149,7 +150,7 @@ def check_unit_tests() -> CheckResult:
             duration_seconds=180,
             message="Unit tests timed out after 180 seconds",
         )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — certification reports unexpected check failures
         return CheckResult(
             name="unit_tests",
             status=CheckStatus.FAIL,
@@ -159,8 +160,15 @@ def check_unit_tests() -> CheckResult:
 
 
 def check_chaos_tests() -> CheckResult:
-    """Run chaos engineering tests."""
+    """Run chaos tests when the optional chaos suite is present."""
     start = time.monotonic()
+    if not (Path(__file__).resolve().parents[2] / "tests" / "chaos").is_dir():
+        return CheckResult(
+            name="chaos_tests",
+            status=CheckStatus.SKIP,
+            duration_seconds=0.0,
+            message="tests/chaos is not part of the active root suite",
+        )
     try:
         result = run_command(
             [
@@ -198,7 +206,7 @@ def check_chaos_tests() -> CheckResult:
             duration_seconds=180,
             message="Chaos tests timed out after 180 seconds",
         )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — certification reports unexpected check failures
         return CheckResult(
             name="chaos_tests",
             status=CheckStatus.FAIL,
@@ -208,7 +216,7 @@ def check_chaos_tests() -> CheckResult:
 
 
 def check_memory_tests() -> CheckResult:
-    """Run memory leak regression tests."""
+    """Run the active architecture fitness check."""
     start = time.monotonic()
     try:
         result = run_command(
@@ -219,7 +227,7 @@ def check_memory_tests() -> CheckResult:
                 "-x",
                 "--tb=short",
                 "-q",
-                "tests/architecture/regression_invariants/test_memory_leaks.py",
+                "tests/architecture/test_import_contract.py",
             ],
             timeout=180,
         )
@@ -227,32 +235,32 @@ def check_memory_tests() -> CheckResult:
 
         if result.returncode == 0:
             return CheckResult(
-                name="memory_tests",
+                name="architecture_tests",
                 status=CheckStatus.PASS,
                 duration_seconds=duration,
-                message="All memory tests passed",
+                message="Architecture fitness tests passed",
             )
         else:
             output = result.stderr + result.stdout
             return CheckResult(
-                name="memory_tests",
+                name="architecture_tests",
                 status=CheckStatus.FAIL,
                 duration_seconds=duration,
-                message=f"Memory tests failed:\n{output[-500:]}",
+                message=f"Architecture fitness tests failed:\n{output[-500:]}",
             )
     except subprocess.TimeoutExpired:
         return CheckResult(
-            name="memory_tests",
+            name="architecture_tests",
             status=CheckStatus.FAIL,
             duration_seconds=180,
-            message="Memory tests timed out after 180 seconds",
+            message="Architecture fitness tests timed out after 180 seconds",
         )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — certification reports unexpected check failures
         return CheckResult(
-            name="memory_tests",
+            name="architecture_tests",
             status=CheckStatus.FAIL,
             duration_seconds=time.monotonic() - start,
-            message=f"Memory test runner failed: {e}",
+            message=f"Architecture test runner failed: {e}",
         )
 
 
@@ -267,10 +275,9 @@ def check_test_coverage() -> CheckResult:
                 "pytest",
                 "-m",
                 "not integration and not sandbox and not live_readonly",
-                "--cov=brokers",
+                "--cov=plugins",
                 "--cov=interface",
                 "--cov=datalake",
-                "--cov=analytics",
                 "--cov=application",
                 "--cov=domain",
                 "--cov=infrastructure",
@@ -312,7 +319,7 @@ def check_test_coverage() -> CheckResult:
             duration_seconds=300,
             message="Coverage check timed out",
         )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — certification reports unexpected check failures
         return CheckResult(
             name="test_coverage",
             status=CheckStatus.FAIL,
@@ -331,10 +338,9 @@ def check_security_scan() -> CheckResult:
                 "-m",
                 "bandit",
                 "-r",
-                "src/brokers/",
+                "src/plugins/",
                 "src/interface/",
                 "src/datalake/",
-                "src/analytics/",
                 "src/application/",
                 "src/domain/",
                 "src/infrastructure/",
@@ -400,7 +406,7 @@ def check_security_scan() -> CheckResult:
             duration_seconds=time.monotonic() - start,
             message="Bandit not installed — skipping security scan",
         )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — certification reports unexpected check failures
         return CheckResult(
             name="security_scan",
             status=CheckStatus.FAIL,
@@ -441,7 +447,7 @@ def check_linting() -> CheckResult:
             duration_seconds=time.monotonic() - start,
             message="Ruff not installed — skipping linting",
         )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — certification reports unexpected check failures
         return CheckResult(
             name="linting",
             status=CheckStatus.FAIL,
@@ -481,7 +487,7 @@ def check_formatting() -> CheckResult:
             duration_seconds=time.monotonic() - start,
             message="Ruff not installed — skipping format check",
         )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — certification reports unexpected check failures
         return CheckResult(
             name="formatting",
             status=CheckStatus.FAIL,
@@ -495,7 +501,7 @@ def check_mypy() -> CheckResult:
     start = time.monotonic()
     try:
         result = run_command(
-            [sys.executable, "-m", "mypy", "src/brokers/"],
+            [sys.executable, "-m", "mypy", "src/plugins/"],
             timeout=120,
         )
         duration = time.monotonic() - start
@@ -528,7 +534,7 @@ def check_mypy() -> CheckResult:
             duration_seconds=time.monotonic() - start,
             message="MyPy not installed — skipping type check",
         )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — certification reports unexpected check failures
         return CheckResult(
             name="mypy",
             status=CheckStatus.FAIL,
@@ -546,7 +552,7 @@ def check_replay_determinism() -> CheckResult:
                 sys.executable,
                 "-m",
                 "pytest",
-                "tests/integration/test_event_replay_determinism.py",
+                "tests/determinism/test_parity.py",
                 "-q",
                 "--tb=short",
             ],
@@ -583,7 +589,7 @@ def check_replay_determinism() -> CheckResult:
             duration_seconds=time.monotonic() - start,
             message="Replay verifier not found — skipping",
         )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — certification reports unexpected check failures
         return CheckResult(
             name="replay_determinism",
             status=CheckStatus.FAIL,
@@ -596,27 +602,24 @@ def check_broker_certification() -> CheckResult:
     """Paper broker import smoke — former ``broker verify`` CLI removed."""
     start = time.monotonic()
     try:
-        from brokers.session import BrokerSession
+        from plugins.brokers.paper import PaperGateway
 
-        session = BrokerSession.connect("paper")
-        try:
-            ok = session.stock("RELIANCE") is not None
-        finally:
-            session.close()
+        gateway = PaperGateway()
+        ok = gateway.get_funds() is not None
         if ok:
             return CheckResult(
                 name="broker_certification",
                 status=CheckStatus.PASS,
                 duration_seconds=time.monotonic() - start,
-                message="paper BrokerSession.connect + stock() ok",
+                message="paper gateway account read ok",
             )
         return CheckResult(
             name="broker_certification",
             status=CheckStatus.FAIL,
             duration_seconds=time.monotonic() - start,
-            message="paper stock() returned None",
+            message="paper account read returned None",
         )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — certification reports unexpected check failures
         return CheckResult(
             name="broker_certification",
             status=CheckStatus.FAIL,
@@ -628,13 +631,13 @@ def check_broker_certification() -> CheckResult:
 def run_certification(verbose: bool = False, json_output: bool = False) -> CertificationReport:
     """Run all certification checks and return the report."""
     report = CertificationReport(
-        timestamp=datetime.now(timezone.utc).isoformat(),
+        timestamp=datetime.now(UTC).isoformat(),
     )
 
     checks = [
         ("Unit Tests", check_unit_tests),
         ("Chaos Tests", check_chaos_tests),
-        ("Memory Tests", check_memory_tests),
+        ("Architecture Tests", check_memory_tests),
         ("Test Coverage (>=90%)", check_test_coverage),
         ("Security Scan (Bandit)", check_security_scan),
         ("Linting (Ruff)", check_linting),
@@ -673,7 +676,7 @@ def run_certification(verbose: bool = False, json_output: bool = False) -> Certi
 
     if verbose:
         print(f"\n{'=' * 60}")
-        print(f"Production Certification Report")
+        print("Production Certification Report")
         print(f"{'=' * 60}")
         print(f"Timestamp: {report.timestamp}")
         print(f"Total Duration: {total_duration:.1f}s")

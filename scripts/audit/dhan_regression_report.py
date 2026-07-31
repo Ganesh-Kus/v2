@@ -3,9 +3,9 @@
 
 Usage
 -----
-    python scripts/dhan_regression_report.py \\
+    python scripts/audit/dhan_regression_report.py \\
         --junit reports/off_market_regression.xml \\
-        --output docs/audits/DHAN_REGRESSION_REPORT.md \\
+        --output reports/audits/DHAN_REGRESSION_REPORT.md \\
         --fail-on P0
 
 Exit codes

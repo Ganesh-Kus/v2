@@ -1,133 +1,134 @@
-from src.domain.enums import (
-    OrderSide, OrderType, OrderStatus, TimeInForce,
-    Environment, BrokerId, AssetClass,
+"""Domain enumeration contract tests."""
+
+from enum import StrEnum
+
+from domain.enums import (
+    AssetClass,
+    BrokerId,
+    Currency,
+    ComponentState,
+    DriftSeverity,
+    Environment,
+    ExchangeId,
+    ExecutionTargetKind,
+    InstrumentType,
+    OptionType,
+    OrderSide,
+    OrderStatus,
+    OrderType,
+    RiskLevel,
     SignalDirection,
-    RiskLevel, DriftSeverity
+    TimeInForce,
 )
 
 
-class TestOrderSide:
-    def test_buy(self):
-        assert OrderSide.BUY == "BUY"
+# ── Membership tests ──────────────────────────────────────────────
 
-    def test_sell(self):
-        assert OrderSide.SELL == "SELL"
-
-
-class TestOrderType:
-    def test_market(self):
-        assert OrderType.MARKET == "MARKET"
-
-    def test_limit(self):
-        assert OrderType.LIMIT == "LIMIT"
-
-    def test_stop(self):
-        assert OrderType.STOP == "STOP"
-
-    def test_stop_limit(self):
-        assert OrderType.STOP_LIMIT == "STOP_LIMIT"
+def test_order_side_values() -> None:
+    assert OrderSide.BUY.value == "BUY"
+    assert OrderSide.SELL.value == "SELL"
 
 
-class TestOrderStatus:
-    def test_pending(self):
-        assert OrderStatus.PENDING == "PENDING"
-
-    def test_submitted(self):
-        assert OrderStatus.SUBMITTED == "SUBMITTED"
-
-    def test_partially_filled(self):
-        assert OrderStatus.PARTIALLY_FILLED == "PARTIALLY_FILLED"
-
-    def test_filled(self):
-        assert OrderStatus.FILLED == "FILLED"
-
-    def test_cancelled(self):
-        assert OrderStatus.CANCELLED == "CANCELLED"
-
-    def test_rejected(self):
-        assert OrderStatus.REJECTED == "REJECTED"
-
-    def test_unknown(self):
-        assert OrderStatus.UNKNOWN == "UNKNOWN"
+def test_order_type_values() -> None:
+    assert {t.name for t in OrderType} == {"MARKET", "LIMIT", "STOP", "STOP_LIMIT"}
 
 
-class TestTimeInForce:
-    def test_day(self):
-        assert TimeInForce.DAY == "DAY"
-
-    def test_ioc(self):
-        assert TimeInForce.IOC == "IOC"
-
-    def test_gtc(self):
-        assert TimeInForce.GTC == "GTC"
-
-
-class TestEnvironment:
-    def test_replay(self):
-        assert Environment.REPLAY == "REPLAY"
-
-    def test_backtest(self):
-        assert Environment.BACKTEST == "BACKTEST"
-
-    def test_paper(self):
-        assert Environment.PAPER == "PAPER"
-
-    def test_live(self):
-        assert Environment.LIVE == "LIVE"
+def test_order_status_values() -> None:
+    assert {s.name for s in OrderStatus} == {
+        "PENDING",
+        "SUBMITTED",
+        "PARTIALLY_FILLED",
+        "FILLED",
+        "CANCELLED",
+        "REJECTED",
+        "UNKNOWN",
+    }
 
 
-class TestBrokerId:
-    def test_dhan(self):
-        assert BrokerId.DHAN == "dhan"
-
-    def test_upstox(self):
-        assert BrokerId.UPSTOX == "upstox"
-
-    def test_paper(self):
-        assert BrokerId.PAPER == "paper"
+def test_time_in_force_values() -> None:
+    assert {t.name for t in TimeInForce} == {"DAY", "IOC", "GTC"}
 
 
-
-class TestAssetClass:
-    def test_equity(self):
-        assert AssetClass.EQUITY == "EQUITY"
-
-    def test_derivative(self):
-        assert AssetClass.DERIVATIVE == "DERIVATIVE"
-
-    def test_commodity(self):
-        assert AssetClass.COMMODITY == "COMMODITY"
+def test_environment_values() -> None:
+    assert {e.name for e in Environment} == {"REPLAY", "BACKTEST", "PAPER", "LIVE"}
 
 
-
-class TestSignalDirection:
-    def test_buy(self):
-        assert SignalDirection.BUY == "BUY"
-
-    def test_sell(self):
-        assert SignalDirection.SELL == "SELL"
-
-    def test_neutral(self):
-        assert SignalDirection.NEUTRAL == "NEUTRAL"
+def test_execution_target_kind_values() -> None:
+    assert {k.name for k in ExecutionTargetKind} == {"REPLAY", "SIMULATED", "PAPER", "BROKER"}
 
 
-class TestRiskLevel:
-    def test_info(self):
-        assert RiskLevel.INFO == "INFO"
-
-    def test_warning(self):
-        assert RiskLevel.WARNING == "WARNING"
-
-    def test_critical(self):
-        assert RiskLevel.CRITICAL == "CRITICAL"
+def test_broker_id_values() -> None:
+    assert {b.name for b in BrokerId} == {"DHAN", "UPSTOX", "PAPER"}
 
 
-class TestDriftSeverity:
-    def test_low(self):
-        assert DriftSeverity.LOW == "LOW"
+def test_exchange_id_values() -> None:
+    assert {e.name for e in ExchangeId} == {"NSE", "BSE", "MCX", "NFO", "BFO", "CDS", "BCD", "IDX", "NSE_COMM"}
 
-    def test_medium(self):
-        assert DriftSeverity.MEDIUM == "MEDIUM"
 
-    def test_high(self):
-        assert DriftSeverity.HIGH == "HIGH"
+def test_asset_class_and_instrument_type() -> None:
+    # G10: Added INDEX to AssetClass for index instruments
+    assert {a.name for a in AssetClass} == {"EQUITY", "DERIVATIVE", "COMMODITY", "CURRENCY", "INDEX"}
+    assert {t.name for t in InstrumentType} == {"EQUITY", "FUTURE", "OPTION", "INDEX"}
+
+
+def test_option_signal_risk_drift_component() -> None:
+    assert {o.name for o in OptionType} == {"CALL", "PUT"}
+    assert {d.name for d in SignalDirection} == {"BUY", "SELL", "NEUTRAL"}
+    assert {r.name for r in RiskLevel} == {"INFO", "WARNING", "CRITICAL"}
+    assert {d.name for d in DriftSeverity} == {"LOW", "MEDIUM", "HIGH"}
+    assert {s.name for s in ComponentState} == {
+        "UNINITIALIZED",
+        "INITIALIZED",
+        "RUNNING",
+        "STOPPED",
+        "ERROR",
+    }
+
+
+def test_currency_value() -> None:
+    assert Currency.INR.value == "INR"
+    assert {c.name for c in Currency} == {"INR"}
+
+
+# ── StrEnum serialization tests ────────────────────────────────────
+
+def test_all_enums_are_strenum() -> None:
+    """Every domain enum must be a StrEnum for JSON serialization."""
+    enums = [
+        OrderSide, OrderType, OrderStatus, TimeInForce,
+        Environment, ExecutionTargetKind, BrokerId, ExchangeId,
+        AssetClass, InstrumentType, OptionType, SignalDirection,
+        RiskLevel, DriftSeverity, Currency, ComponentState,
+    ]
+    for enum_cls in enums:
+        assert issubclass(enum_cls, StrEnum), f"{enum_cls.__name__} is not a StrEnum"
+
+
+def test_strenum_values_are_strings() -> None:
+    """StrEnum members serialize directly as their value."""
+    assert str(OrderSide.BUY) == "BUY"
+    assert str(OrderSide.SELL) == "SELL"
+    assert str(OrderType.MARKET) == "MARKET"
+    assert str(OrderStatus.PENDING) == "PENDING"
+    assert str(TimeInForce.DAY) == "DAY"
+    assert str(Environment.LIVE) == "LIVE"
+    assert str(ExecutionTargetKind.BROKER) == "BROKER"
+    assert str(BrokerId.DHAN) == "DHAN"
+    assert str(ExchangeId.NSE) == "NSE"
+    assert str(AssetClass.EQUITY) == "EQUITY"
+    assert str(InstrumentType.FUTURE) == "FUTURE"
+    assert str(OptionType.CALL) == "CALL"
+    assert str(SignalDirection.NEUTRAL) == "NEUTRAL"
+    assert str(RiskLevel.CRITICAL) == "CRITICAL"
+    assert str(DriftSeverity.HIGH) == "HIGH"
+    assert str(Currency.INR) == "INR"
+    assert str(ComponentState.RUNNING) == "RUNNING"
+
+
+def test_strenum_json_serializable() -> None:
+    """StrEnum members can be used directly in JSON."""
+    import json
+    data = {"side": OrderSide.BUY, "status": OrderStatus.FILLED}
+    result = json.dumps(data)
+    assert '"BUY"' in result
+    assert '"FILLED"' in result

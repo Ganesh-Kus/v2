@@ -1,1 +1,1 @@
-"""Presentation layer: API and TUI/CLI delivery surfaces."""
+"""Interface layer — API, TUI, MCP presentation surfaces."""

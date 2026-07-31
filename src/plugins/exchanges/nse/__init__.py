@@ -1,10 +1,10 @@
-"""NSE exchange plugin — self-registers on import via ``tradex.exchanges`` entry-point.
+"""NSE exchange plugin."""
 
-Exposes module-level ``ADAPTER`` and ``CALENDAR`` for exchange discovery.
-"""
+from __future__ import annotations
 
-from .adapter import NseExchangeAdapter
-from .calendar import NseTradingCalendar
+from plugins.exchanges.nse.calendar import NSETradingCalendar
 
-ADAPTER = NseExchangeAdapter()
-CALENDAR = NseTradingCalendar()
+
+def register() -> dict[str, object]:
+    """Entry-point hook for tradex.exchanges — returns calendar surface."""
+    return {"exchange_id": "NSE", "calendar": NSETradingCalendar()}

@@ -1,25 +1,7 @@
-"""Canonical observability — audit, health checks, EventMetrics, HTTP probes."""
+"""Observability primitives."""
 
-from infrastructure.observability.audit import (
-    emit_historical_chunk,
-    emit_merge_conflict,
-    emit_quota_event,
-    emit_routing_decision,
-    emit_stream_state_change,
-)
-from infrastructure.observability.event_metrics import EventMetrics
-from infrastructure.observability.health_check import (
-    BrokerConnectivityHealthCheck,
-    register_broker_health_check,
-)
+from infrastructure.observability.audit import AuditSink
+from infrastructure.observability.health import ComponentHealth, HealthRegistry
+from infrastructure.observability.metrics import MetricsRegistry, metrics
 
-__all__ = [
-    "BrokerConnectivityHealthCheck",
-    "EventMetrics",
-    "emit_historical_chunk",
-    "emit_merge_conflict",
-    "emit_quota_event",
-    "emit_routing_decision",
-    "emit_stream_state_change",
-    "register_broker_health_check",
-]
+__all__ = ["AuditSink", "ComponentHealth", "HealthRegistry", "MetricsRegistry", "metrics"]

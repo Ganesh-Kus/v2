@@ -1,22 +1,23 @@
+#!/usr/bin/env python3
+"""Run the active root test suites without assuming a local checkout path."""
+
+from __future__ import annotations
+
+import os
 import subprocess
 import sys
+from pathlib import Path
 
-for label, args in [
-    ("UNIT BROKERS", [".venv/bin/pytest", "tests/unit/brokers/", "-v", "--tb=short"]),
-    ("INTEGRATION BROKERS", [".venv/bin/pytest", "tests/integration/brokers/", "-v", "--tb=short"]),
-]:
-    print(f"\n{'=' * 60}")
-    print(f"  {label}")
-    print(f"{'=' * 60}")
-    result = subprocess.run(
-        args, capture_output=True, text=True, cwd="/Users/apple/Downloads/Trade_XV2"
+ROOT = Path(__file__).resolve().parents[2]
+
+def main() -> int:
+    env = os.environ.copy()
+    env["PYTHONPATH"] = os.pathsep.join(
+        part for part in (str(ROOT / "src"), env.get("PYTHONPATH", "")) if part
     )
-    # Print last 100 lines of combined output
-    lines = (result.stdout + result.stderr).splitlines()
-    for line in lines[-100:]:
-        # Strip ANSI escape codes
-        import re
+    command = [sys.executable, "-m", "pytest", "tests", "-q", "-m", "not live"]
+    return subprocess.run(command, cwd=ROOT, env=env, check=False).returncode
 
-        clean = re.sub(r"\x1b\[[0-9;]*m", "", line)
-        print(clean)
-    print(f"\nReturn code: {result.returncode}")
+
+if __name__ == "__main__":
+    raise SystemExit(main())

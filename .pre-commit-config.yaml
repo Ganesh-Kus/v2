@@ -49,13 +49,12 @@ repos:
         types: [python]
         files: ^tests/
         args: [
-          "-m", "unit",
           "-x", "--tb=short", "-q",
-          "tests/unit/brokers/",
-          "tests/integration/brokers/",
+          "tests/unit/",
+          "tests/component/",
         ]
         pass_filenames: false
-        description: Run fast unit tests on broker test files
+        description: Run fast unit and component tests
 
       - id: check-exception-hierarchy
         name: Exception Hierarchy Check

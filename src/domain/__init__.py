@@ -1,95 +1,117 @@
-"""Domain layer — canonical types and entities for TradeXV2.
+"""Domain layer public API — entities, VOs, events, commands, ports, services, policies."""
 
-This module re-exports the most commonly used domain types for backward
-compatibility. New code should import from the owning submodule directly
-(e.g., ``from domain.enums import Side``).
-
-Backward-compatible re-exports maintained for the ~200 test files that
-still use ``from domain import X`` until they are gradually migrated.
-"""
-
-from __future__ import annotations
-
-__version__ = "0.1.0"
-
-# ── Entities ──────────────────────────────────────────────────────────
+from domain.commands import CancelOrderCommand, ModifyOrderCommand, PlaceOrderCommand
 from domain.entities import (
-    Balance,
+    Account,
+    Bar,
     DepthLevel,
-    FundLimits,
-    FutureChain,
-    Holding,
+    Instrument,
     MarketDepth,
-    OptionChain,
     Order,
-    OrderResponse,
     Position,
     Quote,
     Trade,
 )
-
-# ── Enums ─────────────────────────────────────────────────────────────
 from domain.enums import (
-    OrderStatus,
-    OrderType,
-    PositionSide,
-    ProductType,
-    Side,
-    Validity,
-)
-
-# ── Market enums ──────────────────────────────────────────────────────
-from domain.market_enums import (
-    Exchange,
+    AssetClass,
+    BrokerId,
+    ComponentState,
+    DriftSeverity,
+    Environment,
     ExchangeId,
-    ExchangeSegment,
+    ExecutionTargetKind,
     InstrumentType,
     OptionType,
+    OrderSide,
+    OrderStatus,
+    OrderType,
+    RiskLevel,
+    SignalDirection,
+    TimeInForce,
+)
+from domain.events import (
+    DomainEvent,
+    Message,
+    OrderCancelled,
+    OrderFilled,
+    OrderPlaced,
+    OrderRejected,
+    PositionChanged,
+    RiskBreached,
+)
+from domain.policies import DataSourceKind, SourceSelectionPolicy
+from domain.ports import (
+    BrokerAdapterPort,
+    Clock,
+    Strategy,
+)
+from domain.services import FeeBreakdown, FeeCalculator, InstrumentRegistry, PricingService
+from domain.value_objects import (
+    AccountId,
+    ComponentId,
+    CorrelationId,
+    InstrumentId,
+    Money,
+    OrderId,
+    Price,
+    Quantity,
+    StrategyId,
+    TimeFrame,
 )
 
-# ── Capabilities ──────────────────────────────────────────────────────
-from domain.capabilities.enums import (
-    Capability,
-    ConnectionStatus,
-)
-
-# ── Orders ────────────────────────────────────────────────────────────
-from domain.orders.requests import OrderRequest
-
-# ── Reconciliation ───────────────────────────────────────────────────
-from domain.reconciliation import (
-    DriftItem,
-    ReconciliationReport,
-)
-
-# ── Public API surface ────────────────────────────────────────────────
 __all__ = [
-    "Balance",
-    "Capability",
-    "ConnectionStatus",
+    "Account",
+    "AccountId",
+    "AssetClass",
+    "Bar",
+    "BrokerAdapterPort",
+    "BrokerId",
+    "CancelOrderCommand",
+    "Clock",
+    "ComponentId",
+    "ComponentState",
+    "CorrelationId",
+    "DataSourceKind",
     "DepthLevel",
-    "DriftItem",
-    "Exchange",
+    "DomainEvent",
+    "DriftSeverity",
+    "Environment",
     "ExchangeId",
-    "ExchangeSegment",
-    "FundLimits",
-    "FutureChain",
-    "Holding",
+    "ExecutionTargetKind",
+    "FeeBreakdown",
+    "FeeCalculator",
+    "Instrument",
+    "InstrumentId",
+    "InstrumentRegistry",
     "InstrumentType",
     "MarketDepth",
-    "OptionChain",
+    "Message",
+    "ModifyOrderCommand",
+    "Money",
     "OptionType",
     "Order",
-    "OrderRequest",
-    "OrderResponse",
+    "OrderCancelled",
+    "OrderFilled",
+    "OrderId",
+    "OrderPlaced",
+    "OrderRejected",
+    "OrderSide",
     "OrderStatus",
     "OrderType",
+    "PlaceOrderCommand",
     "Position",
-    "PositionSide",
-    "ProductType",
+    "PositionChanged",
+    "Price",
+    "PricingService",
+    "Quantity",
     "Quote",
-    "ReconciliationReport",
-    "Side",
+    "RiskBreached",
+    "RiskLevel",
+    "SignalDirection",
+    "SourceSelectionPolicy",
+    "Strategy",
+    "StrategyId",
+    "TimeFrame",
+    "TimeInForce",
     "Trade",
-    "Validity",
 ]

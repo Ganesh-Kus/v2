@@ -1,92 +1,163 @@
-from enum import Enum
+"""Domain enumerations — StrEnum for JSON serialization."""
+
+from enum import StrEnum
 
 
-class OrderSide(str, Enum):
+class OrderSide(StrEnum):
     BUY = "BUY"
     SELL = "SELL"
 
 
-class OrderType(str, Enum):
+class OrderType(StrEnum):
     MARKET = "MARKET"
     LIMIT = "LIMIT"
     STOP = "STOP"
     STOP_LIMIT = "STOP_LIMIT"
-    STOP_LOSS = "STOP_LOSS"
-    STOP_LOSS_MARKET = "STOP_LOSS_MARKET"
 
 
-class OrderStatus(str, Enum):
-    OPEN = "OPEN"
+class OrderStatus(StrEnum):
     PENDING = "PENDING"
     SUBMITTED = "SUBMITTED"
     PARTIALLY_FILLED = "PARTIALLY_FILLED"
     FILLED = "FILLED"
     CANCELLED = "CANCELLED"
-    PARTIALLY_CANCELLED = "PARTIALLY_CANCELLED"
     REJECTED = "REJECTED"
-    EXPIRED = "EXPIRED"
     UNKNOWN = "UNKNOWN"
 
 
-class TimeInForce(str, Enum):
+class TimeInForce(StrEnum):
     DAY = "DAY"
     IOC = "IOC"
     GTC = "GTC"
 
 
-class Environment(str, Enum):
+class ProductType(StrEnum):
+    """Broker-agnostic order product vocabulary.
+
+    Per-broker Wire.from_place_command translates these to each broker's
+    own strings (Dhan: CNC/INTRADAY/MARGIN/MTF/CO; Upstox: D/I/MTF/CO) —
+    callers use this enum, never a raw broker-native string.
+    """
+
+    INTRADAY = "INTRADAY"
+    DELIVERY = "DELIVERY"
+    MARGIN = "MARGIN"
+    MTF = "MTF"
+    COVER_ORDER = "COVER_ORDER"
+
+
+class Environment(StrEnum):
     REPLAY = "REPLAY"
     BACKTEST = "BACKTEST"
     PAPER = "PAPER"
     LIVE = "LIVE"
 
 
-class BrokerId(str, Enum):
-    DHAN = "dhan"
-    UPSTOX = "upstox"
-    PAPER = "paper"
+class ExecutionTargetKind(StrEnum):
+    REPLAY = "REPLAY"
+    SIMULATED = "SIMULATED"
+    PAPER = "PAPER"
+    BROKER = "BROKER"
 
 
+class BrokerId(StrEnum):
+    DHAN = "DHAN"
+    UPSTOX = "UPSTOX"
+    PAPER = "PAPER"
 
-class AssetClass(str, Enum):
+
+class ExchangeId(StrEnum):
+    NSE = "NSE"
+    BSE = "BSE"
+    MCX = "MCX"
+    NFO = "NFO"
+    BFO = "BFO"
+    CDS = "CDS"
+    BCD = "BCD"
+    IDX = "IDX"
+    # Dhan dual-lists some MCX commodity contracts under an NSE-routed
+    # listing with its own distinct security_id (same real contract, two
+    # tradeable listings) — kept as its own exchange so the two canonical
+    # InstrumentIds never collide (see dhan/adapters/instruments.py _SEGMENT_MAP).
+    NSE_COMM = "NSE_COMM"
+
+
+class AssetClass(StrEnum):
     EQUITY = "EQUITY"
     DERIVATIVE = "DERIVATIVE"
     COMMODITY = "COMMODITY"
+    CURRENCY = "CURRENCY"
+    INDEX = "INDEX"
 
 
+class InstrumentType(StrEnum):
+    EQUITY = "EQUITY"
+    FUTURE = "FUTURE"
+    OPTION = "OPTION"
+    INDEX = "INDEX"
 
-class SignalDirection(str, Enum):
+
+class AssetKind(StrEnum):
+    """Canonical InstrumentId classification — richer than InstrumentType/AssetClass
+    (adds ETF/CURRENCY/COMMODITY/SPOT/BOND), ported from legacy src's proven design.
+    """
+
+    EQUITY = "EQUITY"
+    INDEX = "INDEX"
+    FUTURES = "FUTURES"
+    OPTIONS = "OPTIONS"
+    ETF = "ETF"
+    CURRENCY = "CURRENCY"
+    COMMODITY = "COMMODITY"
+    SPOT = "SPOT"
+    BOND = "BOND"
+
+    @classmethod
+    def parse(cls, value: "str | AssetKind | None") -> "AssetKind | None":
+        if value is None:
+            return None
+        if isinstance(value, AssetKind):
+            return value
+        key = str(value).strip().upper()
+        aliases = {"FUTURE": cls.FUTURES, "OPTION": cls.OPTIONS}
+        if key in aliases:
+            return aliases[key]
+        try:
+            return cls(key)
+        except ValueError:
+            return None
+
+
+class OptionType(StrEnum):
+    CALL = "CALL"
+    PUT = "PUT"
+
+
+class SignalDirection(StrEnum):
     BUY = "BUY"
     SELL = "SELL"
     NEUTRAL = "NEUTRAL"
 
 
-class RiskLevel(str, Enum):
+class RiskLevel(StrEnum):
     INFO = "INFO"
     WARNING = "WARNING"
     CRITICAL = "CRITICAL"
 
 
-class DriftSeverity(str, Enum):
+class DriftSeverity(StrEnum):
     LOW = "LOW"
     MEDIUM = "MEDIUM"
     HIGH = "HIGH"
 
 
-# ── Backward-compatible aliases ───────────────────────────────────────
-Side = OrderSide
-Validity = TimeInForce
+class Currency(StrEnum):
+    INR = "INR"
 
 
-class ProductType(str, Enum):
-    INTRADAY = "INTRADAY"
-    DELIVERY = "DELIVERY"
-    CNC = "CNC"
-    MARGIN = "MARGIN"
-    MTF = "MTF"
-
-
-class PositionSide(str, Enum):
-    LONG = "LONG"
-    SHORT = "SHORT"
-    FLAT = "FLAT"
+class ComponentState(StrEnum):
+    UNINITIALIZED = "UNINITIALIZED"
+    INITIALIZED = "INITIALIZED"
+    RUNNING = "RUNNING"
+    STOPPED = "STOPPED"
+    ERROR = "ERROR"

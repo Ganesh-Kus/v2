@@ -1,26 +1,29 @@
-"""Execution engine — single entry for order execution."""
+"""Execution package — FillSources + ExecutionEngine (zero-parity spine)."""
 
-from application.execution.cancel_order_use_case import CancelOrderUseCase
 from application.execution.execution_engine import ExecutionEngine
-from application.execution.fill_source import (
+from application.execution.fill_sources import (
     BrokerFillSource,
-    CallableExecutionTarget,
-    FillSource,
+    PaperFillSource,
+    ReplayFillSource,
     SimulatedFillSource,
 )
-from application.execution.place_order_use_case import PlaceOrderUseCase
-from application.execution.spine import place_order_spine
-from domain.ports.execution_target import ExecutionTarget, ExecutionTargetKind
+from application.execution.order_store import InMemoryOrderStore
+from application.execution.protocols import (
+    FillSource,
+    IdempotencyGuard,
+    RiskCheckResult,
+    RiskManager,
+)
 
 __all__ = [
     "BrokerFillSource",
-    "CallableExecutionTarget",
-    "CancelOrderUseCase",
     "ExecutionEngine",
-    "ExecutionTarget",
-    "ExecutionTargetKind",
     "FillSource",
-    "PlaceOrderUseCase",
+    "IdempotencyGuard",
+    "InMemoryOrderStore",
+    "PaperFillSource",
+    "ReplayFillSource",
+    "RiskCheckResult",
+    "RiskManager",
     "SimulatedFillSource",
-    "place_order_spine",
 ]

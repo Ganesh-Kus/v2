@@ -1,3 +1,1 @@
-"""Application layer — use cases, OMS, execution, and trading orchestration."""
-
-__all__: list[str] = []
+"""Application use-cases layer — OMS, execution, strategy orchestration."""

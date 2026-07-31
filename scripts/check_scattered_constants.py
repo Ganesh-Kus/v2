@@ -79,13 +79,7 @@ ALLOWLIST = {
     "domain/market_enums.py",
     "tradex/",
     # Analytics layer files
-    "analytics/paper/",
-    "analytics/core/providers.py",
-    "analytics/backtest/",
-    "analytics/replay/",
-    "analytics/views/",
-    "analytics/scanner/",
-    "analytics/strategy/",
+    "application/analytics/",
     # Domain extensions and core
     "domain/extensions/",
     "domain/options/",
@@ -103,45 +97,8 @@ ALLOWLIST = {
     # Plugins and interface layers
     "plugins/",
     "interface/",
-    # Broker paper layer (synthetic data uses hardcoded exchanges)
-    "brokers/providers/paper/paper_gateway.py",
-    "brokers/providers/paper/segment_mapper.py",
-    "brokers/providers/paper/__init__.py",
-    # Broker dhan layer (segment mappings and validation)
-    "brokers/providers/dhan/segments.py",
-    "brokers/providers/dhan/wire.py",
-    "brokers/providers/dhan/loader.py",
-    "brokers/providers/dhan/extended_data.py",
-    "brokers/providers/dhan/portfolio/",
-    "brokers/providers/dhan/data/",
-    # Broker upstox adapter layer
-    "brokers/providers/upstox/instrument_adapter.py",
-    "brokers/providers/upstox/adapters/",
-    "brokers/providers/upstox/market_data/futures.py",
-    "brokers/providers/upstox/market_data/market_status.py",
-    "brokers/providers/upstox/instruments/",
-    "brokers/providers/upstox/mappers/",
-    "brokers/providers/upstox/orders/order_command_adapter.py",
-    # Broker services and certification layers
-    "brokers/services/",
-    "brokers/certification/",
-    # Broker session and streaming layers
-    "brokers/session/",
-    "brokers/providers/dhan/websocket/",
-    "brokers/providers/dhan/identity/",
-    "brokers/providers/dhan/extensions/",
-    "brokers/providers/dhan/streaming/",
-    # Broker common layer (contracts, OMS, API)
-    "brokers/common/oms/",
-    "brokers/common/contracts/",
-    "brokers/common/api/",
-    "brokers/common/usecases/",
-    # Broker validation and CLI layers (legitimate exchange lists)
-    "brokers/cli/",
-    "brokers/common/recon_local.py",
-    "brokers/providers/dhan/symbol_validator.py",
-    "brokers/providers/dhan/extended_positions.py",
-    "brokers/providers/dhan/extended.py",
+    # Broker adapters and their exchange/segment mappings
+    "plugins/brokers/",
     "_test_",
     "_spec_",
 }

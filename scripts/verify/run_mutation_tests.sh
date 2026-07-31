@@ -6,22 +6,15 @@
 #
 # Usage:
 #   ./scripts/run_mutation_tests.sh
-#   ./scripts/run_mutation_tests.sh --module brokers/common/broker_port.py
+#   ./scripts/run_mutation_tests.sh --module src/plugins/brokers/common/transport.py
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+PROJECT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$PROJECT_DIR"
 
-PYTHON="${PROJECT_DIR}/venv/bin/python"
-
-# Check if venv exists
-if [ ! -x "$PYTHON" ]; then
-    echo "✗ Project venv not found at ${PYTHON}"
-    echo "ℹ Run: python -m venv venv && venv/bin/pip install -e '.[dev]'"
-    exit 1
-fi
+PYTHON="${PYTHON:-python}"
 
 # Colors for output
 RED='\033[0;31m'
@@ -48,13 +41,13 @@ echo_error() {
 
 # Default modules to test
 MODULES_TO_TEST=(
-    "brokers/common/broker_port.py"
+    "src/plugins/brokers/common/transport.py"
     "domain/entities/order.py"
     "application/oms/risk_manager.py"
 )
 
 # Parse command line arguments
-if [ "$1" = "--module" ] && [ -n "$2" ]; then
+if [ "${1:-}" = "--module" ] && [ -n "${2:-}" ]; then
     MODULES_TO_TEST=("$2")
     echo_info "Testing single module: $2"
 fi
