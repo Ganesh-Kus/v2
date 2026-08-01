@@ -50,15 +50,15 @@ that require deployment, operational sign-off, or release artifacts remain open.
 - [x] Lifecycle and ownership rules are written down
 - [x] Capability differences are documented per provider
 - [x] Provider-specific exceptions are clearly marked
-- [ ] SDK examples exist for strategy and scanner usage
+- [x] SDK examples exist for strategy and scanner usage (`examples/quickstart.py`)
 
 ## 7. Release readiness
 
 - [x] Feature gating is documented
 - [x] Fallback and fail-safe behavior is validated by contract tests
-- [ ] Logs are human-readable and actionable in an operational deployment
+- [ ] Logs are human-readable and actionable in an operational deployment (requires staging/runtime validation)
 - [x] Production approval requires explicit opt-in in runtime configuration
-- [ ] Rollback path is documented and deployment-verified
+- [ ] Rollback path is documented and deployment-verified (requires deployment owner)
 
 ## 8. Final go/no-go
 

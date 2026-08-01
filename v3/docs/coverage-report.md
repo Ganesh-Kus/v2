@@ -40,13 +40,13 @@ Reports: terminal `term-missing`, browsable HTML in `/tmp/v3-htmlcov/`.
 
 | Metric | Covered | Total | Coverage |
 |---|---|---|---|
-| Statements (lines) | 3236 | 3384 | **96%** |
-| Branches | 584 | 662 | **88%** |
-| Overall (coverage.py combined) | — | — | **94%** |
+| Statements (lines) | 3264 | 3384 | **96%** |
+| Branches | 596 | 662 | **90%** |
+| Overall (coverage.py combined) | — | — | **95%** |
 
-> The overall 94% is coverage.py's *combined* line+branch rate. The per-package
+> The overall 95% is coverage.py's *combined* line+branch rate. The per-package
 > table below reports statement-only line % and branch % separately. The fresh
-> run had 3,384 statements, 148 missed lines, 662 branches, and 78 partial
+> run had 3,384 statements, 120 missed lines, 662 branches, and 66 partial
 > branches in the terminal report. The package rows intentionally exclude the
 > four top-level statements in `tradex_v3/__init__.py`; those are included in
 > the TOTAL row.
@@ -56,19 +56,19 @@ Reports: terminal `term-missing`, browsable HTML in `/tmp/v3-htmlcov/`.
 | Package | Stmts | Miss | Line % | Branches | BrPart | Branch % |
 |---|---|---|---|---|---|---|
 | adapters | 136 | 12 | 91% | 30 | 6 | 80% |
-| analytics | 225 | 9 | 96% | 66 | 9 | 86% |
+| analytics | 225 | 5 | 98% | 66 | 5 | 92% |
 | brokers | 329 | 24 | 93% | 34 | 6 | 82% |
 | config | 81 | 2 | 98% | 16 | 1 | 94% |
-| datalake | 128 | 9 | 93% | 34 | 7 | 79% |
+| datalake | 128 | 5 | 96% | 34 | 5 | 85% |
 | domain | 759 | 19 | 97% | 142 | 8 | 94% |
 | execution | 477 | 10 | 98% | 114 | 7 | 94% |
-| infra | 520 | 36 | 93% | 104 | 17 | 84% |
+| infra | 520 | 19 | 96% | 104 | 14 | 87% |
 | interface | 134 | 5 | 96% | 24 | 2 | 92% |
 | replay | 70 | 1 | 99% | 14 | 3 | 79% |
 | runtime | 160 | 0 | 100% | 22 | 0 | 100% |
 | sdk | 232 | 10 | 96% | 34 | 9 | 74% |
-| strategy | 129 | 11 | 91% | 28 | 3 | 89% |
-| **TOTAL** | **3384** | **148** | **96%** | **662** | **78** | **88%** |
+| strategy | 129 | 8 | 94% | 28 | 0 | 100% |
+| **TOTAL** | **3384** | **120** | **96%** | **662** | **66** | **90%** |
 
 ## Untested-branch hotspots (priority order)
 
@@ -154,6 +154,16 @@ wrappers and label-compatible calls, missing/invalid/non-object config files and
 nested sections, plus StrategyEngine fill/event/start/stop/no-op routing. Fresh
 coverage is **metrics 100%**, **loader 100%**, and **strategy engine 100%**.
 
+### 12. Pending edge coverage wave — substantially closed
+`tests/contracts/test_pending_edges.py` adds scanner empty/error/tie behavior,
+indicator and option boundary cases, atomic wire registration, rate-limit/retry/
+circuit-breaker/transport/token failures, datalake empty/MCP surfaces, and
+variadic serialization. The fresh run raises combined coverage from **94% to
+95%**, with notable target results: scanner **92%**, indicators **93%**, options
+**100%**, reports **92%**, wire remains **80%**, datalake catalog/MCP **91%/100%**,
+infra rate-limit **97%**, circuit breaker **91%**, retry **92%**, token lifecycle
+**96%**, and transport **85%**.
+
 ## Fully covered (100%) — no action needed
 
 `runtime/startup.py` (boot, thanks to the WS-O smoke suite), `replay/engine.py`,
@@ -167,9 +177,9 @@ coverage is **metrics 100%**, **loader 100%**, and **strategy engine 100%**.
 
 ## Fresh target coverage and recommended next wave
 
-The followup wave added 11 contract tests in
-`test_followup_runtime_strategy.py` and `test_followup_execution_session.py`.
-The fresh full-suite run reports:
+The followup waves added 25 contract tests across
+`test_followup_runtime_strategy.py`, `test_followup_execution_session.py`, and
+`test_pending_edges.py`. The fresh full-suite run reports:
 
 | Target | Line coverage | Remaining |
 |---|---:|---|
@@ -181,15 +191,14 @@ The fresh full-suite run reports:
 
 Next highest-ROI coverage targets are now:
 
-1. `strategy/scanner.py` (82%) and the remaining analytics modules
-   (`analytics/indicators.py` 87%, `analytics/options.py` 88%, `analytics/reports.py`
-   86%).
-2. Adapter wire mapping (`adapters/wire.py` 80%) and provider-specific Dhan,
+1. Adapter wire mapping (`adapters/wire.py` 80%) and provider-specific Dhan,
    Upstox, and Paper edge paths.
-3. `infra/rate_limit.py` (88%), `infra/circuit_breaker.py` (88%), `infra/retry.py`
-   (88%), `infra/token_lifecycle.py` (90%), and `infra/transport.py` (85%).
-4. Residual domain serialization/value-object branches and datalake catalog/MCP
-   error paths.
+2. Residual domain serialization/value-object branches and datalake catalog error
+   paths.
+3. `infra/transport.py` (85%) and the remaining provider-auth/network failure
+   matrix, which needs integration or controlled fault-injection evidence.
+4. Remaining analytics/report and scanner branches where additional behavioral
+   cases are justified.
 
 These are coverage improvements, not missing feature-parity rows: all F1–F28 and
 N1–N14 rows remain green in `docs/feature-parity.md`.
