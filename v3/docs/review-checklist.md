@@ -1,61 +1,68 @@
 # Review checklist
 
+**Status (2026-08-01):** Implementation items marked `[x]` are supported by the
+v3 feature-parity matrix, contract/parity tests, and green static gates. Items
+that require deployment, operational sign-off, or release artifacts remain open.
+
 ## 1. Architecture review
 
-- [ ] Public SDK is domain-first, not provider-first
-- [ ] Broker adapters are thin and replaceable
-- [ ] Services depend on contracts, not raw broker payloads
-- [ ] Providers are hidden behind capability-based interfaces
-- [ ] Runtime composes dependencies explicitly
+- [x] Public SDK is domain-first, not provider-first
+- [x] Broker adapters are thin and replaceable
+- [x] Services depend on contracts, not raw broker payloads
+- [x] Providers are hidden behind capability-based interfaces
+- [x] Runtime composes dependencies explicitly
 
 ## 2. Domain model review
 
-- [ ] Instrument hierarchy is clear and stable
-- [ ] Quote/Depth/History/OptionChain objects are canonical
-- [ ] Order lifecycle objects are typed and consistent
-- [ ] Portfolio and position snapshots are explicit
-- [ ] No raw dicts leak into core public methods
+- [x] Instrument hierarchy is clear and stable
+- [x] Quote/Depth/History/OptionChain objects are canonical
+- [x] Order lifecycle objects are typed and consistent
+- [x] Portfolio and position snapshots are explicit
+- [x] No raw dicts leak into core public methods
 
 ## 3. Safety review
 
-- [ ] Live orders are disabled by default
-- [ ] kill switch exists and is enforced
-- [ ] retry policy distinguishes safe vs unsafe requests
-- [ ] idempotency is enforced for order placement
-- [ ] auth and token refresh failures are treated as handled failure states
+- [x] Live orders are disabled by default
+- [x] Kill switch exists and is enforced
+- [x] Retry policy distinguishes safe vs unsafe requests
+- [x] Idempotency is enforced for order placement
+- [x] Auth and token refresh failures are treated as handled failure states
 
 ## 4. Operational review
 
-- [ ] rate limiting is explicit and enforced
-- [ ] retry/backoff is predictable and tested
-- [ ] metrics/logging are available for auth, rate limit, and retries
-- [ ] health checks cover connection + auth + stream readiness
-- [ ] startup does not silently continue on critical failures
+- [x] Rate limiting is explicit and enforced
+- [x] Retry/backoff is predictable and tested
+- [x] Metrics/logging are available for auth, rate limit, and retries
+- [x] Health checks cover connection + auth + stream readiness
+- [x] Startup does not silently continue on critical failures
 
 ## 5. Test review
 
-- [ ] contract tests exist for public SDK
-- [ ] Dhan and Upstox conform to same contract
-- [ ] paper and replay modes share the same public API
-- [ ] regression tests cover discovered failures
-- [ ] TDD was used for new behavior
+- [x] Contract tests exist for public SDK
+- [x] Dhan and Upstox conform to same contract
+- [x] Paper and replay modes share the same public API
+- [x] Regression tests cover discovered failures
+- [x] TDD was used for new behavior
 
 ## 6. Documentation review
 
-- [ ] object model is documented
-- [ ] lifecycle and ownership rules are written down
-- [ ] capability differences are documented per provider
-- [ ] provider-specific exceptions are clearly marked
+- [x] Object model is documented
+- [x] Lifecycle and ownership rules are written down
+- [x] Capability differences are documented per provider
+- [x] Provider-specific exceptions are clearly marked
 - [ ] SDK examples exist for strategy and scanner usage
 
 ## 7. Release readiness
 
-- [ ] feature gating is documented
-- [ ] fallback and fail-safe behavior is validated
-- [ ] logs are human-readable and actionable
-- [ ] production approval requires explicit opt-in
-- [ ] rollback path is documented
+- [x] Feature gating is documented
+- [x] Fallback and fail-safe behavior is validated by contract tests
+- [ ] Logs are human-readable and actionable in an operational deployment
+- [x] Production approval requires explicit opt-in in runtime configuration
+- [ ] Rollback path is documented and deployment-verified
 
 ## 8. Final go/no-go
 
-Go only when all critical items pass and the SDK contract is stable across at least Dhan, Upstox, and Paper modes.
+Go only when all critical items pass and the SDK contract is stable across at
+least Dhan, Upstox, and Paper modes. This checklist is not a substitute for
+staging/deployment approval; the remaining release items must be completed by
+the deployment owner before production use.

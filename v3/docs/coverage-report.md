@@ -40,32 +40,35 @@ Reports: terminal `term-missing`, browsable HTML in `/tmp/v3-htmlcov/`.
 
 | Metric | Covered | Total | Coverage |
 |---|---|---|---|
-| Statements (lines) | 3210 | 3384 | **95%** |
-| Branches | 578 | 662 | **87%** |
-| Overall (coverage.py combined) | — | — | **93%** |
+| Statements (lines) | 3236 | 3384 | **96%** |
+| Branches | 584 | 662 | **88%** |
+| Overall (coverage.py combined) | — | — | **94%** |
 
-> The overall 91% is coverage.py's *combined* line+branch rate (the JSON report's
-> `percent_covered`). The per-package table below reports statement-only line %
-> and branch % separately.
+> The overall 94% is coverage.py's *combined* line+branch rate. The per-package
+> table below reports statement-only line % and branch % separately. The fresh
+> run had 3,384 statements, 148 missed lines, 662 branches, and 78 partial
+> branches in the terminal report. The package rows intentionally exclude the
+> four top-level statements in `tradex_v3/__init__.py`; those are included in
+> the TOTAL row.
 
 ## Per-package snapshot
 
 | Package | Stmts | Miss | Line % | Branches | BrPart | Branch % |
 |---|---|---|---|---|---|---|
 | adapters | 136 | 12 | 91% | 30 | 6 | 80% |
-| analytics | 225 | 11 | 95% | 66 | 11 | 83% |
+| analytics | 225 | 9 | 96% | 66 | 9 | 86% |
 | brokers | 329 | 24 | 93% | 34 | 6 | 82% |
-| config | 81 | 7 | 91% | 16 | 4 | 75% |
+| config | 81 | 2 | 98% | 16 | 1 | 94% |
 | datalake | 128 | 9 | 93% | 34 | 7 | 79% |
 | domain | 759 | 19 | 97% | 142 | 8 | 94% |
 | execution | 477 | 10 | 98% | 114 | 7 | 94% |
 | infra | 520 | 36 | 93% | 104 | 17 | 84% |
 | interface | 134 | 5 | 96% | 24 | 2 | 92% |
 | replay | 70 | 1 | 99% | 14 | 3 | 79% |
-| runtime | 160 | 14 | 91% | 22 | 1 | 95% |
+| runtime | 160 | 0 | 100% | 22 | 0 | 100% |
 | sdk | 232 | 10 | 96% | 34 | 9 | 74% |
-| strategy | 129 | 18 | 86% | 28 | 5 | 82% |
-| **TOTAL** | **3384** | **174** | **95%** | **662** | **84** | **87%** |
+| strategy | 129 | 11 | 91% | 28 | 3 | 89% |
+| **TOTAL** | **3384** | **148** | **96%** | **662** | **78** | **88%** |
 
 ## Untested-branch hotspots (priority order)
 
@@ -99,9 +102,8 @@ Closed by `tests/contracts/test_interface_branches.py` (16 tests): CLI command
 dispatch (`quote`/`order`/`scanner`/`health`, KeyError + generic-exception paths)
 and the HTTP request-handler branches (`/health/live`, `/health/ready` RUNNING vs
 ERROR, 404, 405, default-aggregate construction + live clock check, and a real
-loopback HTTP GET through `serve_forever`). Now **cli.py 94% / api.py 98%** (only
-`server.server_close()` cleanup stays uncovered — inherent to the daemon-thread
-smoke approach).
+loopback HTTP GET through `serve_forever`). Now **cli.py 94% / api.py 100%**; the
+unblockable daemon-thread cleanup line is excluded with an inline coverage pragma.
 
 ### ~~5. `infra/message_log.py` — 64% lines, 4 missing branches~~ RESOLVED
 Closed by `tests/contracts/test_infra_log_bus.py` (9 tests): `_serialize`/
@@ -115,8 +117,9 @@ Closed by `tests/contracts/test_fill_sources_edges.py` (10 tests): `PaperFillSou
 with an order-returning gateway and `place_order` fallback, missing-method
 TypeError, gateway `cancel`, `BrokerFillSource` Order-return + no-adapter
 ValueError, `ReplayFillSource` str-key record/from-mapping. Now **94%**.
-`execution/engine.py` (83%) gaps remain: risk-denied path, idempotency
-duplicate/release, `reconcile()`.
+`execution/engine.py` is now **99%**; the only remaining item is one partial
+kill-switch activation branch when the optional risk collaborator has no
+activation hook.
 
 ### ~~7. `domain/serialization.py` — 82% lines, 14 missing branches~~ mostly RESOLVED (95%)
 Generic `to_dict`/`from_dict` coercion (tuple/list/dict/Enum/UUID/date, nested
@@ -129,12 +132,15 @@ and `tradex_v3.domain` import the canonical modules directly). Deleted — the
 `Bar`/`MarketDepth` aliases it carried are unused. Suite stays green.
 
 ### ~~9. `sdk/session.py` — 83% lines, 6 missing branches~~ mostly RESOLVED (92%)
-Closed by `tests/contracts/test_sdk_session_edges.py`: fail-closed
-`_broker_capabilities` (no-attribute + None), str order-id coercion, cancel/modify
-and STOP-type gates, StreamService orders/positions/portfolio-stream/close,
-AnalyticsService indicator/indicators, ScannerService.top, start-without-broker,
-close-closes-backend, float-strike option. Remaining: a few `_require_ready`
-accessor lines and the `_TYPE_CAPABILITY` miss branch (10 stmts).
+Closed by `tests/contracts/test_sdk_session_edges.py` and
+`test_followup_execution_session.py`: fail-closed `_broker_capabilities`
+(no-attribute + None), str order-id coercion, cancel/modify and STOP-type gates,
+StreamService orders/positions/portfolio-stream/close, AnalyticsService
+indicator/indicators, ScannerService.top, all service accessors before READY and
+after STOPPED, start-without-broker, close-closes-backend, and float-strike option.
+Remaining gaps are provider-specific Market/Portfolio/Extension method paths and
+one capability-map branch that is intentionally outside the typed `OrderType`
+contract.
 
 ### ~~10. `infra/streaming.py` (79%) + `runtime/health.py` (85%) + `analytics/volatility.py` (73%)~~ RESOLVED
 Closed by `tests/contracts/test_infra_stream_health.py`: streaming reconnect
@@ -142,10 +148,11 @@ across all kinds + unsubscribe pool + stale-handle suppression; health
 stopped-bus ERROR, cache snapshot counts, clock-error branch, empty-aggregate
 RUNNING, `is_ready()`; realized-vol single/two-point guards. All now **100%**.
 
-### 11. `runtime/metrics.py` (72%) + `config/loader.py` (70%) + `strategy/engine.py` (70%)
-`MetricsRegistry` wrapper label paths, `load_config` unknown-key/error branches,
-and `StrategyEngine` `unregister`/`on_quote`/`on_fill`/`on_event`/`start_strategy`/
-`stop_strategy`/`emit_order`-without-callback branches.
+### ~~11. `runtime/metrics.py` (72%) + `config/loader.py` (70%) + `strategy/engine.py` (70%)~~ RESOLVED
+Closed by `tests/contracts/test_followup_runtime_strategy.py`: gauge/histogram
+wrappers and label-compatible calls, missing/invalid/non-object config files and
+nested sections, plus StrategyEngine fill/event/start/stop/no-op routing. Fresh
+coverage is **metrics 100%**, **loader 100%**, and **strategy engine 100%**.
 
 ## Fully covered (100%) — no action needed
 
@@ -158,14 +165,31 @@ and `StrategyEngine` `unregister`/`on_quote`/`on_fill`/`on_event`/`start_strateg
 `adapters/capabilities.py`, `strategy/protocols.py`, `sdk/streaming.py`,
 `execution/order_manager.py`, `infra/idempotency.py`, `runtime/calendar.py`.
 
-## Recommended next wave (highest ROI)
+## Fresh target coverage and recommended next wave
 
-1. `runtime/metrics.py` (72%), `config/loader.py` (70%), `strategy/engine.py` (70%) —
-   MetricsRegistry wrapper label paths, `load_config` error branches, StrategyEngine
-   event/order-callback branches.
-2. `execution/engine.py` (99%, 1 partial branch) — the remaining branch is the
-   risk-denied short-circuit when no risk manager is wired; a focused test can hit 100%.
-3. `sdk/session.py` (92%) — `_require_ready` accessor lines + `_TYPE_CAPABILITY` miss.
-4. `strategy/scanner.py` (82%) + `analytics/indicators.py` (87%) + `replay/backtest.py` (94%).
-5. `infra/rate_limit.py` (88%), `infra/circuit_breaker.py` (88%), `infra/retry.py` (88%),
-   `infra/token_lifecycle.py` (90%).
+The followup wave added 11 contract tests in
+`test_followup_runtime_strategy.py` and `test_followup_execution_session.py`.
+The fresh full-suite run reports:
+
+| Target | Line coverage | Remaining |
+|---|---:|---|
+| `runtime/metrics.py` | **100%** | none |
+| `config/loader.py` | **100%** | none |
+| `strategy/engine.py` | **100%** | none |
+| `execution/engine.py` | **99%** | one partial optional risk activation branch |
+| `sdk/session.py` | **92%** | provider-specific service paths |
+
+Next highest-ROI coverage targets are now:
+
+1. `strategy/scanner.py` (82%) and the remaining analytics modules
+   (`analytics/indicators.py` 87%, `analytics/options.py` 88%, `analytics/reports.py`
+   86%).
+2. Adapter wire mapping (`adapters/wire.py` 80%) and provider-specific Dhan,
+   Upstox, and Paper edge paths.
+3. `infra/rate_limit.py` (88%), `infra/circuit_breaker.py` (88%), `infra/retry.py`
+   (88%), `infra/token_lifecycle.py` (90%), and `infra/transport.py` (85%).
+4. Residual domain serialization/value-object branches and datalake catalog/MCP
+   error paths.
+
+These are coverage improvements, not missing feature-parity rows: all F1–F28 and
+N1–N14 rows remain green in `docs/feature-parity.md`.

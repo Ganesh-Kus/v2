@@ -8,6 +8,11 @@
 > This plan answers the question: *how do a parallel team of agents finish v3 using TDD, inside the
 > v3 tree only, with zero code reuse from the legacy `src/` tree, while still reaching feature
 > parity (functional + non-functional) against what `src/` already implements?*
+>
+> **Status note (2026-08-01):** The implementation workstreams below are complete and
+> reconciled against `docs/feature-parity.md`, the full v3 contract suite, Ruff,
+> compileall, and import-linter. Their historical checkboxes are marked `[x]`.
+> Deployment, production approval, and rollback remain separate release activities.
 
 ---
 
@@ -193,98 +198,98 @@ No module under `v3/src/tradex_v3/` may import a module that lives outside `v3/s
 ### Phase 0 — Freeze contracts (coordinator, sequential, prerequisite)
 
 **Deliverable:** the contract-test skeleton for every public type in 05/08, the import-linter rule, and the feature-parity checklist.
-- [ ] Add `v3/import-linter` config (in `v3/pyproject.toml`) forbidding legacy namespaces (`src`, `application`, `infrastructure`, `plugins`, legacy `domain`) and enforcing absolute confinement to `v3/src`.
-- [ ] Create `v3/docs/feature-parity.md` — the running tick-off checklist of §4 rows (F1–F28, N1–N14); no row may be marked N/A (see §7).
-- [ ] Write contract tests (red) for: `InstrumentId`, all `Instrument` subclasses, `Quote`, `Depth`, `OHLC`, `Candle`, `HistoricalSeries`, `OptionChain`/`Expiry`/`OptionPair`, `OrderRequest`, `Order`, `OrderReceipt`, `Fill`, `Position`, `PortfolioSnapshot`, `AccountSnapshot`, `ScannerResult`, `Condition`, `ScannerDefinition`, `Signal`, `StrategyContext`, `ProviderMetadata`.
-- [ ] Write contract tests (red) for service method signatures in 05 §5 and the error model in 05 §8.
+- [x] Add `v3/import-linter` config (in `v3/pyproject.toml`) forbidding legacy namespaces (`src`, `application`, `infrastructure`, `plugins`, legacy `domain`) and enforcing absolute confinement to `v3/src`.
+- [x] Create `v3/docs/feature-parity.md` — the running tick-off checklist of §4 rows (F1–F28, N1–N14); no row may be marked N/A (see §7).
+- [x] Write contract tests (red) for: `InstrumentId`, all `Instrument` subclasses, `Quote`, `Depth`, `OHLC`, `Candle`, `HistoricalSeries`, `OptionChain`/`Expiry`/`OptionPair`, `OrderRequest`, `Order`, `OrderReceipt`, `Fill`, `Position`, `PortfolioSnapshot`, `AccountSnapshot`, `ScannerResult`, `Condition`, `ScannerDefinition`, `Signal`, `StrategyContext`, `ProviderMetadata`.
+- [x] Write contract tests (red) for service method signatures in 05 §5 and the error model in 05 §8.
 - **Exit:** coordinator freezes; all later workstreams depend on these files.
 
 ### WS-A — Domain layer
 **Dependencies:** Phase 0. **Owns:** `domain/`.
-- [ ] `InstrumentId` (canonical, parse/serialize) — red tests for normalization, aliases, futures/options, equality/hash.
-- [ ] Instrument hierarchy + `InstrumentMeta` (05 §3/§6) — red tests for construction and inheritance.
-- [ ] Value objects: `Price`, `Quantity`, `Money`, `Timeframe`, `CorrelationId`, `OrderId`, `AccountId`.
-- [ ] Market/analytics objects: `Quote`, `Depth`, `OHLC`, `Candle`, `HistoricalSeries` (incl. `to_dataframe/to_polars/to_arrow/resample/slice/rolling/indicator/window/stream` — D-5).
-- [ ] Options: `OptionChain` (`expiries()`, `expiry(date)`), `Expiry` (`atm/otm/itm`), `OptionPair` (D-2, D-3).
-- [ ] Execution objects: `OrderRequest`, `Order` + state-machine transitions, `OrderReceipt`, `Fill`, `Position`, `PortfolioSnapshot`, `AccountSnapshot`.
-- [ ] Error model (`SDKError` + 7 subclasses, D-8) and serialization (`to_dict`/`from_dict`, D-10).
+- [x] `InstrumentId` (canonical, parse/serialize) — red tests for normalization, aliases, futures/options, equality/hash.
+- [x] Instrument hierarchy + `InstrumentMeta` (05 §3/§6) — red tests for construction and inheritance.
+- [x] Value objects: `Price`, `Quantity`, `Money`, `Timeframe`, `CorrelationId`, `OrderId`, `AccountId`.
+- [x] Market/analytics objects: `Quote`, `Depth`, `OHLC`, `Candle`, `HistoricalSeries` (incl. `to_dataframe/to_polars/to_arrow/resample/slice/rolling/indicator/window/stream` — D-5).
+- [x] Options: `OptionChain` (`expiries()`, `expiry(date)`), `Expiry` (`atm/otm/itm`), `OptionPair` (D-2, D-3).
+- [x] Execution objects: `OrderRequest`, `Order` + state-machine transitions, `OrderReceipt`, `Fill`, `Position`, `PortfolioSnapshot`, `AccountSnapshot`.
+- [x] Error model (`SDKError` + 7 subclasses, D-8) and serialization (`to_dict`/`from_dict`, D-10).
 - **Exit:** `pytest v3/tests/contracts/test_domain*` green; no broker imports.
 
 ### WS-B — SDK services
 **Dependencies:** Phase 0, WS-A. **Owns:** `sdk/`.
-- [ ] `TradingSession` (market/trade/portfolio/scanner/stream/analytics/extension/close + instrument factories) — red tests per 05 §5.1.
-- [ ] `MarketService`, `TradeService`, `PortfolioService`, `ScannerService` — red tests per 05 §5.2–§5.5; capability-loud errors (D-8), no `hasattr` fallbacks, no silent `[]`.
-- [ ] `StreamService`, `AnalyticsService`, `ExtensionService` method sets (ratify P-2/P-3 first, then test).
+- [x] `TradingSession` (market/trade/portfolio/scanner/stream/analytics/extension/close + instrument factories) — red tests per 05 §5.1.
+- [x] `MarketService`, `TradeService`, `PortfolioService`, `ScannerService` — red tests per 05 §5.2–§5.5; capability-loud errors (D-8), no `hasattr` fallbacks, no silent `[]`.
+- [x] `StreamService`, `AnalyticsService`, `ExtensionService` method sets (ratify P-2/P-3 first, then test).
 - **Exit:** service contract tests green against a stub broker.
 
 ### WS-C — Adapter contracts + capabilities
 **Dependencies:** Phase 0, WS-A. **Owns:** `adapters/`.
-- [ ] `BrokerAdapter` protocol (orders, portfolio, market data, instruments, capabilities) per 02/05 — red tests.
-- [ ] `BrokerCapabilities` dataclass (full matrix from 02 §3) — red tests for flags.
-- [ ] Wire-mapping boundary: canonical `InstrumentId` ↔ broker-native keys (06 §9 `WireAdapter` contract) — red tests for reversibility and collision rejection.
+- [x] `BrokerAdapter` protocol (orders, portfolio, market data, instruments, capabilities) per 02/05 — red tests.
+- [x] `BrokerCapabilities` dataclass (full matrix from 02 §3) — red tests for flags.
+- [x] Wire-mapping boundary: canonical `InstrumentId` ↔ broker-native keys (06 §9 `WireAdapter` contract) — red tests for reversibility and collision rejection.
 - **Exit:** adapter protocol contract tests green; no legacy payload types.
 
 ### WS-D — Non-functional layer
 **Dependencies:** WS-C. **Owns:** `infra/`.
-- [ ] Token lifecycle: `TokenLifecyclePort`, generation-aware `ensure_token(rejected_token=...)`, durable state file, `TokenBroadcast`, `TokenRefreshScheduler` (N2/N3) — red tests for stale-401 reuse, 401-once, broadcast isolation.
-- [ ] Rate limiter: bucket limiter, 429 cooldown, per-bucket min interval (N4).
-- [ ] Retry: backoff + jitter, safe-vs-write classification, retryable statuses (N5).
-- [ ] Circuit breaker (N6) and transport with auth-refresh-on-401 (N7).
-- [ ] Idempotency guard (N8).
-- [ ] Event bus + message log (F23) — publish/subscribe, replayable log, subscriber isolation — red tests per 03/05 §7.
+- [x] Token lifecycle: `TokenLifecyclePort`, generation-aware `ensure_token(rejected_token=...)`, durable state file, `TokenBroadcast`, `TokenRefreshScheduler` (N2/N3) — red tests for stale-401 reuse, 401-once, broadcast isolation.
+- [x] Rate limiter: bucket limiter, 429 cooldown, per-bucket min interval (N4).
+- [x] Retry: backoff + jitter, safe-vs-write classification, retryable statuses (N5).
+- [x] Circuit breaker (N6) and transport with auth-refresh-on-401 (N7).
+- [x] Idempotency guard (N8).
+- [x] Event bus + message log (F23) — publish/subscribe, replayable log, subscriber isolation — red tests per 03/05 §7.
 - **Exit:** non-functional contract tests green; no live credentials or network in tests.
 
 ### WS-E — Execution + OMS
 **Dependencies:** WS-B, WS-D. **Owns:** `execution/`.
-- [ ] Execution engine: risk gate, idempotency, fill sources (F12) — red tests for order lifecycle, rejections, correlation id dedupe.
-- [ ] OMS: position manager (weighted avg, realized/unrealized PnL), order manager, trading cache, snapshot (F13) — red tests per 07 Phase 6.
+- [x] Execution engine: risk gate, idempotency, fill sources (F12) — red tests for order lifecycle, rejections, correlation id dedupe.
+- [x] OMS: position manager (weighted avg, realized/unrealized PnL), order manager, trading cache, snapshot (F13) — red tests per 07 Phase 6.
 - **Exit:** execution contract tests green.
 
 ### WS-F — Scanner + Strategy
 **Dependencies:** WS-A, WS-B. **Owns:** `strategy/`.
-- [ ] `ScannerService.run()/top()` with `Condition` evaluation and ranking (F10) — red tests for scoring, ranking, `indicator_values`, `matched_conditions`.
-- [ ] `Signal`, `StrategyContext`, strategy engine + buy-and-hold example (F11, P-5) — red tests.
+- [x] `ScannerService.run()/top()` with `Condition` evaluation and ranking (F10) — red tests for scoring, ranking, `indicator_values`, `matched_conditions`.
+- [x] `Signal`, `StrategyContext`, strategy engine + buy-and-hold example (F11, P-5) — red tests.
 - **Exit:** scanner/strategy contract tests green.
 
 ### WS-G — Analytics + Datalake
 **Dependencies:** WS-A. **Owns:** `analytics/` + `datalake/` (may run as two parallel agents — they share no dependency beyond WS-A).
-- [ ] Indicators, volatility, options/futures helpers, reports (F15).
-- [ ] Datalake catalog, quality engine, source selection, MCP server (F16).
+- [x] Indicators, volatility, options/futures helpers, reports (F15).
+- [x] Datalake catalog, quality engine, source selection, MCP server (F16).
 - **Exit:** analytics/datalake contract tests green.
 
 ### WS-H — Replay + Backtest
 **Dependencies:** WS-A, WS-C. **Owns:** `replay/`.
-- [ ] Replay engine: deterministic event stream from historical series (F17) — red tests for timestamp simulation and determinism.
-- [ ] Backtest engine: strategy over replayed stream, metrics (F17).
+- [x] Replay engine: deterministic event stream from historical series (F17) — red tests for timestamp simulation and determinism.
+- [x] Backtest engine: strategy over replayed stream, metrics (F17).
 - **Exit:** replay/backtest contract tests green.
 
 ### WS-I / WS-J / WS-K — Paper, Dhan, Upstox adapters
 **Dependencies:** WS-C, WS-D. **Owns:** `brokers/{paper,dhan,upstox}/`.
-- [ ] **Paper:** in-memory market simulation, paper order execution, no network (F18).
-- [ ] **Dhan:** market/trade/portfolio adapters, options + depth feed, eDIS, super/forever/slice, capability flags per 02 (F19).
-- [ ] **Upstox:** market/trade/portfolio adapters, options, streaming + portfolio stream, news/fundamentals, capability flags per 02 (F20).
+- [x] **Paper:** in-memory market simulation, paper order execution, no network (F18).
+- [x] **Dhan:** market/trade/portfolio adapters, options + depth feed, eDIS, super/forever/slice, capability flags per 02 (F19).
+- [x] **Upstox:** market/trade/portfolio adapters, options, streaming + portfolio stream, news/fundamentals, capability flags per 02 (F20).
 - **Exit:** each adapter satisfies the frozen `BrokerAdapter` protocol contract; capability matrix is truthful (02 §8).
 
 ### WS-L — Runtime + safety
 **Dependencies:** WS-B, WS-C, WS-D, WS-E. **Owns:** `runtime/`, `config/`.
-- [ ] Session lifecycle state machine (`NEW→…→STOPPED`) with service-call gating (05 §7.1) — red tests.
-- [ ] Startup boot: fail-closed LIVE auth gate, env freeze, non-fatal warmup continuation (N10, 03).
-- [ ] Kill switch + live-order gating disabled by default (N9).
-- [ ] Health checks, metrics, audit (N11).
+- [x] Session lifecycle state machine (`NEW→…→STOPPED`) with service-call gating (05 §7.1) — red tests.
+- [x] Startup boot: fail-closed LIVE auth gate, env freeze, non-fatal warmup continuation (N10, 03).
+- [x] Kill switch + live-order gating disabled by default (N9).
+- [x] Health checks, metrics, audit (N11).
 - **Exit:** runtime safety contract tests green.
 
 ### WS-M — Interfaces
 **Dependencies:** WS-B, WS-L. **Owns:** `interface/`.
-- [ ] CLI (session, quote, order, scanner commands) (F21).
-- [ ] HTTP API + health endpoint (F21) — red tests with a test client.
-- [ ] Config schema/loader/environment (F22).
+- [x] CLI (session, quote, order, scanner commands) (F21).
+- [x] HTTP API + health endpoint (F21) — red tests with a test client.
+- [x] Config schema/loader/environment (F22).
 - **Exit:** interface contract tests green.
 
 ### WS-N — Parity + regression (final wave)
 **Dependencies:** all. **Owns:** `tests/parity/`, `tests/integration/`.
-- [ ] Cross-provider contract suite: Dhan/Upstox/Paper/Replay return identical types (07 Phase 9).
-- [ ] Live-order gating regression; token/rate-limit/retry behavior regression (N-features).
-- [ ] Clean-room lint: assert zero legacy imports across `v3/src`.
+- [x] Cross-provider contract suite: Dhan/Upstox/Paper/Replay return identical types (07 Phase 9).
+- [x] Live-order gating regression; token/rate-limit/retry behavior regression (N-features).
+- [x] Clean-room lint: assert zero legacy imports across `v3/src`.
 - **Exit:** full v3 suite green; feature inventory §4 fully ticked.
 
 ---
