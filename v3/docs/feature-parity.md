@@ -1,11 +1,22 @@
 # Feature-parity checklist (v3 vs legacy `src/`)
 
 Governed by [09-multi-agent-tdd-execution-plan.md](spec/09-multi-agent-tdd-execution-plan.md) §7.
-A row is *done* only when its contract test is green and the production code lives under
-`v3/src/tradex_v3/`. No row may be marked N/A. New rows require a D-entry in
-[08-api-decisions.md](spec/08-api-decisions.md).
+A row is *contract-complete* only when its contract test is green and the production
+code lives under `v3/src/tradex_v3/`. No row may be marked N/A. New rows require a
+D-entry in [08-api-decisions.md](spec/08-api-decisions.md).
 
-Legend: `[ ]` = not started, `[~]` = in progress, `[x]` = done (test green).
+The `[x]` status below is intentionally limited to **contract parity**: the v3 API,
+types, and bounded contract behavior exist and are green. It does **not** by itself
+claim that every legacy v2 edge case, provider extension, durability guarantee, or
+production operation has been reproduced.
+
+Legend: `[ ]` = not started, `[~]` = in progress, `[x]` = contract-complete.
+For the separate v2 audit, use:
+
+- `B` — bounded behavioral parity demonstrated by v3 tests for the documented scope;
+- `C` — contract parity only; deeper v2 behavior remains partial or unaudited;
+- `P` — production parity independently verified against v2 operational behavior;
+- `U` — not established.
 
 ## Functional features
 
@@ -76,3 +87,39 @@ Legend: `[ ]` = not started, `[~]` = in progress, `[x]` = done (test green).
 | E2 | Full lifecycle in one process: quote -> scanner -> strategy signal -> order -> fill -> position | [x] | `tests/contracts/wso/test_session_smoke.py` |
 | E3 | Scanner + analytics engines bound to the session by `boot()` (no capability-loud surprise) | [x] | `tests/contracts/wso/test_session_smoke.py` |
 | E4 | Session lifecycle gating (NEW -> READY -> STOPPED) + capability-loud option chain | [x] | `tests/contracts/wso/test_session_smoke.py` |
+
+## v2 parity audit (2026-08-01)
+
+This audit is deliberately separate from the contract checklist above. It compares
+v3's implemented surface and tests with the broader legacy v2 source tree. `P` is
+not awarded merely because a contract test passes; it requires differential or
+operational evidence against the v2 behavior.
+
+### Behavioral classification
+
+| Rows | Classification | Evidence / limitation |
+|---|---|---|
+| F1-F6, F24-F26, N1, N12, N14 | B | Canonical domain objects, order/fee/reconciliation/calendar semantics, typed errors, serialization, and capability behavior have bounded v3 contract coverage. Full v2 edge-case equivalence is not claimed. |
+| F7-F11, F14, F17-F18, F21-F23, F27, N10 | B | Basic SDK, scanner/strategy, streaming wrapper, replay/backtest, paper, interfaces, event log, and fail-closed lifecycle flows are exercised. Provider-specific and operational breadth remains outside the bounded tests. |
+| F12-F13, F15-F16, F28, N2-N9, N11, N13 | C | Contract surfaces and focused tests exist, but execution/OMS durability, analytics/datalake depth, broker operations, token/rate/retry/transport failure breadth, observability, and concurrency stress are not equivalent to the full v2 surface. |
+| F19-F20 | C | Dhan and Upstox satisfy the v3 adapter contracts, but v2's deeper broker extensions, wire/protocol edge cases, websocket recovery, partial fills, and auxiliary APIs remain only partially represented. |
+| P1-P4, E1-E4 | B | Cross-provider types, clean-room isolation, and the full paper session smoke are green. These establish v3 contract/flow parity, not production equivalence for every v2 provider behavior. |
+
+### Production parity status
+
+**No F/N/P/E row is currently classified `P`.** Production parity remains `U`
+until v3 has differential tests or controlled operational evidence covering the
+legacy v2 behaviors, including:
+
+1. Dhan/Upstox advanced extensions and provider wire/websocket edge cases;
+2. durable/distributed idempotency, persistent order state, and concrete risk wiring;
+3. analytics/datalake algorithmic depth and corporate-action behavior;
+4. token refresh, rate-limit, retry, circuit-breaker, and transport failure matrices;
+5. audit/tracing/metrics behavior under realistic runtime load; and
+6. staging/deployment, rollback, and production-approval validation.
+
+The feature matrix therefore currently reports **contract completion across all
+rows, bounded behavioral parity only for the rows classified `B`, contract-only
+status for the rows classified `C`, and no claimed production parity**. This is the
+authoritative interpretation of the checkboxes until the follow-up audit work is
+completed.
