@@ -5,7 +5,6 @@ from __future__ import annotations
 import threading
 from unittest.mock import MagicMock, patch
 
-
 from plugins.brokers.common.ws_reconnect import ReconnectConfig, WsReconnectManager
 
 
@@ -96,7 +95,7 @@ class TestWsReconnectManager:
                 assert manager.is_connected is True
                 manager.on_close()
                 assert manager.is_connected is False
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 — concurrency worker: collect any failure for the assertion
                 errors.append(e)
 
         threads = [threading.Thread(target=connect_disconnect) for _ in range(10)]

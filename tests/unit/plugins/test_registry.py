@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import FrozenInstanceError
+
 import pytest
 
 from domain.enums import BrokerId
@@ -34,7 +36,7 @@ def test_rate_limit_config() -> None:
     cfg = RateLimitConfig(max_per_second=8.0, burst=16)
     assert cfg.max_per_second == 8.0
     assert cfg.burst == 16
-    with pytest.raises(Exception):
+    with pytest.raises(FrozenInstanceError):
         cfg.burst = 1  # type: ignore[misc]
 
 

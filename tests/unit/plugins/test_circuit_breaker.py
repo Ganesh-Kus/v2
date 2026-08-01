@@ -245,7 +245,7 @@ def test_concurrent_requests_thread_safe() -> None:
     def worker() -> None:
         try:
             cb.request("GET", "https://example.test/data")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — concurrency worker: collect any failure for the assertion
             errors.append(exc)
 
     threads = [threading.Thread(target=worker) for _ in range(20)]

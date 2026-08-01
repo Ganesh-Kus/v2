@@ -17,7 +17,6 @@ from plugins.brokers.dhan.instrument_adapter import (
     to_instrument_id,
 )
 
-
 # ---------------------------------------------------------------------------
 # Broker -> Canonical
 # ---------------------------------------------------------------------------
@@ -65,7 +64,7 @@ class TestToInstrumentId:
             instrument_type=InstrumentType.OPTION,
             underlying="NIFTY",
             expiry=date(2026, 7, 30),
-            strike=Decimal("24000"),
+            strike=Decimal(24000),
             option_type=OptionType.CALL,
         )
         assert str(iid) == "NFO:NIFTY:20260730:24000:CE"
@@ -78,7 +77,7 @@ class TestToInstrumentId:
             instrument_type=InstrumentType.OPTION,
             underlying="NIFTY",
             expiry=date(2026, 7, 30),
-            strike=Decimal("24000"),
+            strike=Decimal(24000),
             option_type=OptionType.PUT,
         )
         assert str(iid) == "NFO:NIFTY:20260730:24000:PE"
@@ -98,7 +97,7 @@ class TestToInstrumentId:
         bse = to_instrument_id(symbol="RELIANCE", exchange="BSE", instrument_type=InstrumentType.EQUITY)
         bfo = to_instrument_id(
             symbol="SENSEX26AUG80000CE", exchange="BFO", instrument_type=InstrumentType.OPTION,
-            underlying="SENSEX", expiry=date(2026, 8, 27), strike=Decimal("80000"), option_type=OptionType.CALL,
+            underlying="SENSEX", expiry=date(2026, 8, 27), strike=Decimal(80000), option_type=OptionType.CALL,
         )
         assert nse != bse
         assert nse.exchange == "NSE"
@@ -189,6 +188,6 @@ class TestFromInstrumentId:
 def test_full_round_trip_option() -> None:
     canonical = to_instrument_id(
         symbol="NIFTY24JUL24000CE", exchange="NFO", instrument_type=InstrumentType.OPTION,
-        underlying="NIFTY", expiry=date(2026, 7, 30), strike=Decimal("24000"), option_type=OptionType.CALL,
+        underlying="NIFTY", expiry=date(2026, 7, 30), strike=Decimal(24000), option_type=OptionType.CALL,
     )
     assert to_dhan_symbol(canonical) == "NIFTY-30Jul2026-24000-CE"

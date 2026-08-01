@@ -76,7 +76,7 @@ def _check(name: str) -> bool:
         gw.close()
         print("PASS")
         return True
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — diagnostic tool: report any failure, never raise
         if isinstance(exc, TotpRateLimitError):
             print(
                 f"BLOCKED: TOTP cooldown — retry in {exc.remaining_seconds:.0f}s "

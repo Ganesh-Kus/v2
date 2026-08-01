@@ -8,20 +8,25 @@ instead of concrete wire classes.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 from decimal import Decimal
-from typing import Any, Mapping, Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 from domain.commands import PlaceOrderCommand
-from domain.entities import Account, Bar, DepthLevel, Instrument, MarketDepth, Order, Position, Quote
+from domain.entities import (
+    Account,
+    Bar,
+    Instrument,
+    MarketDepth,
+    Order,
+    Position,
+    Quote,
+)
 from domain.value_objects import (
-    AccountId,
-    CorrelationId,
     InstrumentId,
-    Money,
     OrderId,
     Price,
-    Quantity,
     TimeFrame,
 )
 

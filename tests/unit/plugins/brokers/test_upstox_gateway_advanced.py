@@ -10,8 +10,8 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 from domain.value_objects import InstrumentId
-from plugins.brokers.upstox.gateway import UpstoxGateway
 from plugins.brokers.upstox.config import UpstoxConfig
+from plugins.brokers.upstox.gateway import UpstoxGateway
 
 
 def _make_gateway() -> UpstoxGateway:
@@ -159,7 +159,7 @@ def test_place_slice_order_delegates():
         instrument_id=InstrumentId.equity("NSE", "RELIANCE"),
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
-        quantity=Quantity(value=Decimal("10")),
+        quantity=Quantity(value=Decimal(10)),
         price=Price(value=Decimal("2500.0")),
         time_in_force=TimeInForce.DAY,
         correlation_id=CorrelationId(value=uuid4()),

@@ -24,16 +24,14 @@ from application.execution import (
     ReplayFillSource,
     SimulatedFillSource,
 )
+from application.execution.execution_engine import _TradingCacheStore
 from application.execution.protocols import RiskCheckResult
-from application.oms.order_manager import OrderManager
-from application.oms.position_manager import PositionManager
 from application.oms.trading_cache import TradingCache
 from domain.commands import PlaceOrderCommand
 from domain.entities import Order
 from domain.enums import OrderSide, OrderStatus, OrderType, TimeInForce
 from domain.value_objects import CorrelationId, InstrumentId, OrderId, Price, Quantity
 from infrastructure.message_bus import MessageBus
-
 
 pytestmark = pytest.mark.parity
 
@@ -49,8 +47,8 @@ def _cmd(cid: CorrelationId) -> PlaceOrderCommand:
         instrument_id=_INSTR,
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
-        quantity=Quantity(value=Decimal("5")),
-        price=Price(value=Decimal("100")),
+        quantity=Quantity(value=Decimal(5)),
+        price=Price(value=Decimal(100)),
         time_in_force=TimeInForce.DAY,
         correlation_id=cid,
     )
@@ -108,15 +106,13 @@ def _run(fill_source) -> Order:
 def _build_engine(fill_source, *, cache=None, bus=None, clock=None):
     """Wire ExecutionEngine with real OMS components (parity with E2E)."""
     cache = cache or TradingCache()
-    om = OrderManager(cache)
-    pm = PositionManager(cache)
     engine = ExecutionEngine(
         fill_source=fill_source,
         risk_manager=ApproveRisk(),
         idempotency_guard=PassthroughIdempotency(),
-        order_manager=om,
-        position_manager=pm,
-        trading_cache=cache,
+        order_store=_TradingCacheStore(cache),
+        position_store=cache,
+        quote_store=cache,
         message_bus=bus,
         clock=clock,
     )
@@ -157,7 +153,7 @@ def test_four_mode_parity_filled_qty() -> None:
     qtys = {name: o.filled_quantity for name, o in results.items()}
     assert all(s is OrderStatus.FILLED for s in statuses.values()), statuses
     assert len({q.value for q in qtys.values()}) == 1, qtys
-    assert next(iter(qtys.values())) == Quantity(value=Decimal("5"))
+    assert next(iter(qtys.values())) == Quantity(value=Decimal(5))
 
 
 # ---------------------------------------------------------------------------
@@ -166,8 +162,8 @@ def test_four_mode_parity_filled_qty() -> None:
 
 def test_same_engine_class_all_modes() -> None:
     """Runtime.resolve_fill_source returns different FillSources but the same engine class."""
-    from runtime.execution_target import resolve_fill_source
     from config.schema import Environment
+    from runtime.execution_target import resolve_fill_source
 
     for env in (Environment.REPLAY, Environment.BACKTEST, Environment.PAPER, Environment.LIVE):
         fill = resolve_fill_source(env)
@@ -192,7 +188,7 @@ def test_order_fsm_identical_across_modes() -> None:
         order = src.submit(_cmd(cid))
         # All must pass through the same FSM: PENDING → SUBMITTED → FILLED
         assert order.status is OrderStatus.FILLED, f"mode={name}: status={order.status}"
-        assert order.filled_quantity.value == Decimal("5"), f"mode={name}: qty={order.filled_quantity}"
+        assert order.filled_quantity.value == Decimal(5), f"mode={name}: qty={order.filled_quantity}"
 
 
 # ---------------------------------------------------------------------------
@@ -243,5 +239,5 @@ def test_position_parity_all_modes() -> None:
         engine.submit(_cmd(CorrelationId(value=uuid4())))
         pos = cache.get_position(_INSTR)
         assert pos is not None, f"mode={name}: no position"
-        assert pos.quantity.value == Decimal("5"), f"mode={name}: qty={pos.quantity}"
-        assert pos.avg_price.value == Decimal("100"), f"mode={name}: avg={pos.avg_price}"
+        assert pos.quantity.value == Decimal(5), f"mode={name}: qty={pos.quantity}"
+        assert pos.avg_price.value == Decimal(100), f"mode={name}: avg={pos.avg_price}"

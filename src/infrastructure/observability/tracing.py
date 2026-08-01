@@ -6,8 +6,9 @@ no-op tracer with the same call surface when opentelemetry isn't installed.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Any, Iterator
+from typing import Any, Self
 
 try:
     from opentelemetry import trace
@@ -33,10 +34,10 @@ class _NoOpSpan:
     def set_status(self, *args: Any, **kwargs: Any) -> None:
         pass
 
-    def __enter__(self) -> "_NoOpSpan":
+    def __enter__(self) -> Self:
         return self
 
-    def __exit__(self, *exc_info: Any) -> None:
+    def __exit__(self, *exc_info: object) -> None:
         return None
 
 

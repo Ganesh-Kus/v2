@@ -9,8 +9,8 @@ from __future__ import annotations
 import threading
 import time
 from collections import deque
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Mapping
 
 # Rate limit tables — extended with min_interval_ms, cooldown_on_429_s, extra_windows
 # Values mirrored from src/brokers/common/rate_limit_config.py

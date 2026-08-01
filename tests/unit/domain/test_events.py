@@ -1,5 +1,6 @@
 """Domain events are immutable (frozen)."""
 
+from dataclasses import FrozenInstanceError
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import uuid4
@@ -33,7 +34,7 @@ def test_message_base_is_frozen() -> None:
         correlation_id=uuid4(),
         source=ComponentId(value="oms"),
     )
-    with pytest.raises(Exception):
+    with pytest.raises(FrozenInstanceError):
         evt.timestamp = datetime.now(UTC)  # type: ignore[misc]
 
 
@@ -46,7 +47,7 @@ def test_order_events_immutable() -> None:
         order_id=OrderId(value="o1"),
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         side=OrderSide.BUY,
-        quantity=Quantity(value=Decimal("10")),
+        quantity=Quantity(value=Decimal(10)),
     )
     filled = OrderFilled(
         timestamp=datetime.now(UTC),
@@ -55,8 +56,8 @@ def test_order_events_immutable() -> None:
         order_id=OrderId(value="o1"),
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         side=OrderSide.BUY,
-        filled_qty=Quantity(value=Decimal("10")),
-        avg_price=Price(value=Decimal("2500")),
+        filled_qty=Quantity(value=Decimal(10)),
+        avg_price=Price(value=Decimal(2500)),
     )
     cancelled = OrderCancelled(
         timestamp=datetime.now(UTC),
@@ -74,7 +75,7 @@ def test_order_events_immutable() -> None:
         venue_code="RISK",
     )
     for evt in (placed, filled, cancelled, rejected):
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             evt.order_id = OrderId(value="x")  # type: ignore[misc]
 
 
@@ -84,10 +85,10 @@ def test_portfolio_and_risk_events_immutable() -> None:
         correlation_id=None,
         source=None,
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
-        quantity=Quantity(value=Decimal("10")),
-        avg_price=Price(value=Decimal("2500")),
-        realized_pnl=Money(amount=Decimal("0"), currency="INR"),
-        unrealized_pnl=Money(amount=Decimal("100"), currency="INR"),
+        quantity=Quantity(value=Decimal(10)),
+        avg_price=Price(value=Decimal(2500)),
+        realized_pnl=Money(amount=Decimal(0), currency="INR"),
+        unrealized_pnl=Money(amount=Decimal(100), currency="INR"),
     )
     risk = RiskBreached(
         timestamp=datetime.now(UTC),
@@ -97,7 +98,7 @@ def test_portfolio_and_risk_events_immutable() -> None:
         reason="max_loss",
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
     )
-    with pytest.raises(Exception):
-        pos.quantity = Quantity(value=Decimal("0"))  # type: ignore[misc]
-    with pytest.raises(Exception):
+    with pytest.raises(FrozenInstanceError):
+        pos.quantity = Quantity(value=Decimal(0))  # type: ignore[misc]
+    with pytest.raises(FrozenInstanceError):
         risk.level = RiskLevel.INFO  # type: ignore[misc]

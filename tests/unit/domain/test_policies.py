@@ -10,7 +10,6 @@ from domain.policies.routing import RoutingRule
 from domain.policies.source_selection import DataSourceKind, SourceSelectionPolicy
 from domain.value_objects import InstrumentId, TimeFrame
 
-
 # ---------------------------------------------------------------------------
 # Helper: fake implementations for protocol testing
 # ---------------------------------------------------------------------------

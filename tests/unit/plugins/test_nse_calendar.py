@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from plugins.exchanges.nse.calendar import NSETradingCalendar, NSE_HOLIDAYS
+from plugins.exchanges.nse.calendar import NSE_HOLIDAYS, NSETradingCalendar
 
 
 def test_weekends_are_non_trading():

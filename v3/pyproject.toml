@@ -1,0 +1,44 @@
+[project]
+name = "tradex-v3"
+version = "0.1.0"
+description = "TradeXV2 v3 clean-room SDK"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = []
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+
+[tool.importlinter]
+root_package = "tradex_v3"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "v3 is clean-room: no legacy imports from outside v3"
+type = "forbidden"
+source_modules = ["tradex_v3"]
+forbidden_modules = [
+    "src",
+    "application",
+    "infrastructure",
+    "plugins",
+    "config",
+    "runtime",
+    "shared",
+    "datalake",
+    "interface",
+    "tradex",
+]

@@ -74,7 +74,7 @@ class TestCsvParsing:
         instruments = adapter._parse_csv_to_instruments(SAMPLE_CSV)
         fut = [i for i in instruments if "FUT" in i.symbol]
         assert len(fut) >= 1
-        nifty_fut = [i for i in fut if "NIFTY" in i.symbol][0]
+        nifty_fut = next(i for i in fut if "NIFTY" in i.symbol)
         assert nifty_fut.instrument_type == InstrumentType.FUTURE
         assert nifty_fut.exchange == ExchangeId.NFO
         assert nifty_fut.expiry is not None
@@ -83,8 +83,8 @@ class TestCsvParsing:
         instruments = adapter._parse_csv_to_instruments(SAMPLE_CSV)
         opts = [i for i in instruments if i.instrument_type == InstrumentType.OPTION]
         assert len(opts) >= 1
-        nifty_ce = [i for i in opts if i.option_type == OptionType.CALL][0]
-        assert nifty_ce.strike == Decimal("24000")
+        nifty_ce = next(i for i in opts if i.option_type == OptionType.CALL)
+        assert nifty_ce.strike == Decimal(24000)
         assert nifty_ce.expiry is not None
 
     def test_parse_csv_skips_empty_symbol(self, adapter: DhanInstrumentAdapter) -> None:
@@ -161,7 +161,7 @@ class TestMCXSupplement:
         assert inst is not None
         assert inst.instrument_type == InstrumentType.OPTION
         assert inst.option_type == OptionType.CALL
-        assert inst.strike == Decimal("72000")
+        assert inst.strike == Decimal(72000)
         assert "CE" in inst.symbol
 
     def test_mcx_fetch_skips_non_mcx(self, adapter: DhanInstrumentAdapter) -> None:
@@ -195,58 +195,64 @@ class TestLoadFromCSV:
         with patch("plugins.brokers.dhan.adapters.instruments._RUNTIME_DIR", tmp_path):
             adapter.load_from_csv()
 
-        from datetime import date
-        today = date.today().isoformat()
+        from datetime import UTC, datetime
+        today = datetime.now(UTC).date().isoformat()
         cache_path = tmp_path / f"dhan-instruments-{today}.csv"
         assert cache_path.exists()
         assert cache_path.stat().st_size > 0
 
     @patch("plugins.brokers.dhan.adapters.instruments.MIN_DHAN_INSTRUMENTS", 3)
     def test_load_from_csv_uses_valid_cache(self, adapter: DhanInstrumentAdapter, tmp_path: Path) -> None:
-        from datetime import date
-        today = date.today().isoformat()
+        from datetime import UTC, datetime
+        today = datetime.now(UTC).date().isoformat()
         cache_path = tmp_path / f"dhan-instruments-{today}.csv"
         cache_path.write_text(SAMPLE_CSV)
 
         # _download_csv is also used (unconditionally) for the MCX supplement
         # fetch — that failure path is already non-fatal, so raising here just
         # proves the *main* master came from cache, not a fresh download.
-        with patch("plugins.brokers.dhan.adapters.instruments._RUNTIME_DIR", tmp_path):
-            with patch.object(adapter, "_download_csv", side_effect=Exception("network error")):
-                instruments = adapter.load_from_csv()
+        with (
+            patch("plugins.brokers.dhan.adapters.instruments._RUNTIME_DIR", tmp_path),
+            patch.object(adapter, "_download_csv", side_effect=Exception("network error")),
+        ):
+            instruments = adapter.load_from_csv()
         assert len(instruments) >= 5
 
     def test_load_from_csv_rejects_undersized_download(self, adapter: DhanInstrumentAdapter, tmp_path: Path) -> None:
         """A download smaller than MIN_DHAN_INSTRUMENTS is corrupt/wrong — reject it, don't cache it."""
-        with patch("plugins.brokers.dhan.adapters.instruments._RUNTIME_DIR", tmp_path):
-            with patch.object(adapter, "_download_csv", return_value=SAMPLE_CSV):
-                with pytest.raises(ValueError, match="too few rows"):
-                    adapter.load_from_csv()
+        with (
+            patch("plugins.brokers.dhan.adapters.instruments._RUNTIME_DIR", tmp_path),
+            patch.object(adapter, "_download_csv", return_value=SAMPLE_CSV),
+            pytest.raises(ValueError, match="too few rows"),
+        ):
+            adapter.load_from_csv()
 
-        from datetime import date
-        today = date.today().isoformat()
+        from datetime import UTC, datetime
+        today = datetime.now(UTC).date().isoformat()
         assert not (tmp_path / f"dhan-instruments-{today}.csv").exists()
 
     def test_load_from_csv_discards_undersized_cache_and_redownloads(
         self, adapter: DhanInstrumentAdapter, tmp_path: Path
     ) -> None:
         """A stray/stale small cache file (like today's incident) must not be trusted."""
-        from datetime import date
+        from datetime import UTC, datetime
 
         tiny_cache = (
             "SEM_TRADING_SYMBOL,SEM_SMST_SECURITY_ID,SEM_EXM_EXCH_ID,SEM_SEGMENT,"
             "SEM_INSTRUMENT_NAME,SEM_LOT_UNITS,SEM_TICK_SIZE,SEM_EXPIRY_DATE,"
             "SEM_STRIKE_PRICE,SEM_OPTION_TYPE\nFAKE-EQ,1234,NSE,E,EQUITY,1,0.05,,,\n"
         )
-        today = date.today().isoformat()
+        today = datetime.now(UTC).date().isoformat()
         cache_path = tmp_path / f"dhan-instruments-{today}.csv"
         cache_path.write_text(tiny_cache)
 
-        with patch("plugins.brokers.dhan.adapters.instruments._RUNTIME_DIR", tmp_path):
-            with patch("plugins.brokers.dhan.adapters.instruments.MIN_DHAN_INSTRUMENTS", 5):
-                with patch.object(adapter, "_download_csv", return_value=SAMPLE_CSV) as mock_download:
-                    instruments = adapter.load_from_csv()
-                    assert mock_download.called
+        with (
+            patch("plugins.brokers.dhan.adapters.instruments._RUNTIME_DIR", tmp_path),
+            patch("plugins.brokers.dhan.adapters.instruments.MIN_DHAN_INSTRUMENTS", 5),
+            patch.object(adapter, "_download_csv", return_value=SAMPLE_CSV) as mock_download,
+        ):
+            instruments = adapter.load_from_csv()
+            assert mock_download.called
         assert len(instruments) >= 5
         # the stale/tiny cache file must have been replaced by the real download
         assert cache_path.read_text() == SAMPLE_CSV

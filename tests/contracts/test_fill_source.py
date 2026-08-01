@@ -7,7 +7,6 @@ FillSource protocol defined in application.execution.protocols.
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Mapping
 from uuid import uuid4
 
 import pytest
@@ -51,13 +50,13 @@ def _make_filled_order(cid: CorrelationId, order_id: str = "test-1") -> Order:
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
-        quantity=Quantity(value=Decimal("10")),
-        price=Price(value=Decimal("2500")),
+        quantity=Quantity(value=Decimal(10)),
+        price=Price(value=Decimal(2500)),
         time_in_force=TimeInForce.DAY,
         status=OrderStatus.PENDING,
         correlation_id=cid,
     ).transition_to(OrderStatus.SUBMITTED).transition_to(OrderStatus.FILLED)
-    return replace(order, filled_quantity=Quantity(value=Decimal("10")))
+    return replace(order, filled_quantity=Quantity(value=Decimal(10)))
 
 
 class _AckOnlyAdapter:
@@ -89,7 +88,7 @@ class _GetOrderAdapter(_AckOnlyAdapter):
             instrument_id=InstrumentId.parse("NSE:RELIANCE"),
             side=OrderSide.BUY,
             order_type=OrderType.MARKET,
-            quantity=Quantity(value=Decimal("1")),
+            quantity=Quantity(value=Decimal(1)),
             price=None,
             time_in_force=TimeInForce.DAY,
             status=OrderStatus.PENDING,
@@ -304,7 +303,7 @@ class _GetOrderAdapter(_AckOnlyAdapter):
             instrument_id=InstrumentId.parse("NSE:RELIANCE"),
             side=OrderSide.BUY,
             order_type=OrderType.MARKET,
-            quantity=Quantity(value=Decimal("1")),
+            quantity=Quantity(value=Decimal(1)),
             price=None,
             time_in_force=TimeInForce.DAY,
             status=OrderStatus.PENDING,

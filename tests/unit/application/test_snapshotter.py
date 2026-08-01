@@ -19,7 +19,7 @@ def _order(order_id: str) -> Order:
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
-        quantity=Quantity(value=Decimal("10")),
+        quantity=Quantity(value=Decimal(10)),
         price=Price(value=Decimal("2500.50")),
         time_in_force=TimeInForce.DAY,
         status=OrderStatus.PENDING,
@@ -30,7 +30,7 @@ def _order(order_id: str) -> Order:
 def _position() -> Position:
     return Position(
         instrument_id=InstrumentId.parse("NFO:NIFTY:20260730:25000:CE"),
-        quantity=Quantity(value=Decimal("50")),
+        quantity=Quantity(value=Decimal(50)),
         avg_price=Price(value=Decimal("120.25")),
         realized_pnl=Money(amount=Decimal("100.00"), currency="INR"),
         unrealized_pnl=Money(amount=Decimal("-25.50"), currency="INR"),
@@ -42,8 +42,8 @@ def _quote() -> Quote:
         instrument_id=InstrumentId.parse("NSE:TCS"),
         bid=Price(value=Decimal("3500.00")),
         ask=Price(value=Decimal("3500.50")),
-        bid_size=Quantity(value=Decimal("10")),
-        ask_size=Quantity(value=Decimal("12")),
+        bid_size=Quantity(value=Decimal(10)),
+        ask_size=Quantity(value=Decimal(12)),
         timestamp=datetime(2024, 1, 2, 9, 15, tzinfo=UTC),
     )
 

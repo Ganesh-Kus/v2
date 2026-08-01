@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -31,7 +31,6 @@ from plugins.brokers.paper.adapters.streaming import PaperStreamingAdapter
 from plugins.brokers.paper.connection import PaperConnection
 from plugins.brokers.paper.gateway import PaperGateway
 
-
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
@@ -47,7 +46,7 @@ def buy_command() -> PlaceOrderCommand:
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         side=OrderSide.BUY,
         order_type=OrderType.MARKET,
-        quantity=Quantity(Decimal("10")),
+        quantity=Quantity(Decimal(10)),
         price=None,
         time_in_force=TimeInForce.DAY,
         correlation_id=CorrelationId(uuid4()),
@@ -60,7 +59,7 @@ def limit_command() -> PlaceOrderCommand:
         instrument_id=InstrumentId.parse("NSE:INFY"),
         side=OrderSide.SELL,
         order_type=OrderType.LIMIT,
-        quantity=Quantity(Decimal("5")),
+        quantity=Quantity(Decimal(5)),
         price=Price(Decimal("1500.00")),
         time_in_force=TimeInForce.DAY,
         correlation_id=CorrelationId(uuid4()),
@@ -144,7 +143,7 @@ class TestCancelOrder:
             instrument_id=InstrumentId.parse("NSE:RELIANCE"),
             side=OrderSide.BUY,
             order_type=OrderType.MARKET,
-            quantity=Quantity(Decimal("10")),
+            quantity=Quantity(Decimal(10)),
             price=None,
             time_in_force=TimeInForce.DAY,
             correlation_id=CorrelationId(uuid4()),
@@ -199,7 +198,7 @@ class TestPositions:
         assert len(positions) == 1
         pos = positions[0]
         assert pos.instrument_id == InstrumentId.parse("NSE:RELIANCE")
-        assert pos.quantity == Quantity(Decimal("10"))
+        assert pos.quantity == Quantity(Decimal(10))
 
     def test_same_instrument_accumulates_position(
         self, gateway: PaperGateway, buy_command: PlaceOrderCommand
@@ -208,7 +207,7 @@ class TestPositions:
         gateway.submit_order(buy_command)
         positions = gateway.get_positions()
         assert len(positions) == 1
-        assert positions[0].quantity == Quantity(Decimal("20"))
+        assert positions[0].quantity == Quantity(Decimal(20))
 
 
 # ---------------------------------------------------------------------------
@@ -219,7 +218,7 @@ class TestFunds:
     def test_funds_returns_account(self, gateway: PaperGateway) -> None:
         acct = gateway.get_funds()
         assert isinstance(acct, Account)
-        assert acct.balance == Money(amount=Decimal("1000000"), currency="INR")
+        assert acct.balance == Money(amount=Decimal(1000000), currency="INR")
 
     def test_funds_decrease_after_buy(
         self, gateway: PaperGateway, buy_command: PlaceOrderCommand
@@ -254,7 +253,7 @@ class TestModifyOrder:
             instrument_id=InstrumentId.parse("NSE:RELIANCE"),
             side=OrderSide.BUY,
             order_type=OrderType.LIMIT,
-            quantity=Quantity(Decimal("10")),
+            quantity=Quantity(Decimal(10)),
             price=Price(Decimal("2500.00")),
             time_in_force=TimeInForce.DAY,
             correlation_id=CorrelationId(uuid4()),
@@ -264,7 +263,7 @@ class TestModifyOrder:
             instrument_id=InstrumentId.parse("NSE:RELIANCE"),
             side=OrderSide.BUY,
             order_type=OrderType.LIMIT,
-            quantity=Quantity(Decimal("10")),
+            quantity=Quantity(Decimal(10)),
             price=Price(Decimal("2450.00")),
             time_in_force=TimeInForce.DAY,
             correlation_id=CorrelationId(uuid4()),
@@ -303,8 +302,8 @@ class TestMarketData:
 
     def test_get_history_returns_empty(self, gateway: PaperGateway) -> None:
         gateway.set_quote(InstrumentId.parse("NSE:RELIANCE"), bid=Decimal("2500.00"), ask=Decimal("2501.00"))
-        start = datetime.now() - timedelta(days=30)
-        end = datetime.now()
+        start = datetime.now(UTC) - timedelta(days=30)
+        end = datetime.now(UTC)
         history = gateway.get_history(InstrumentId.parse("NSE:RELIANCE"), TimeFrame(value="1m"), start, end)
         assert history == []
 

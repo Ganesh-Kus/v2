@@ -324,7 +324,7 @@ def _cross_process_refresh_worker(
         barrier.wait(timeout=5)
         token = DhanTokenManager(config, totp=_ProcessTotp()).ensure_token(force_refresh=True)
         results.put(("ok", token))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — thread-harness worker: capture any failure for the assertion
         results.put(("error", repr(exc)))
 
 

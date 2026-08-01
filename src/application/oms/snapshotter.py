@@ -22,7 +22,15 @@ from uuid import UUID
 from application.oms.trading_cache import TradingCache
 from domain.entities import Order, Position, Quote
 from domain.enums import OrderSide, OrderStatus, OrderType, TimeInForce
-from domain.value_objects import CorrelationId, InstrumentId, Money, OrderId, Price, Quantity, Timestamp
+from domain.value_objects import (
+    CorrelationId,
+    InstrumentId,
+    Money,
+    OrderId,
+    Price,
+    Quantity,
+    Timestamp,
+)
 
 
 def _default(o: object) -> object:

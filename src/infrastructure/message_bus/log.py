@@ -11,17 +11,17 @@ from __future__ import annotations
 import dataclasses
 import json
 import sqlite3
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
 from types import UnionType
-from typing import Any, Iterator, get_args, get_origin, get_type_hints
+from typing import Any, get_args, get_origin, get_type_hints
 from uuid import UUID
 
 from domain.ports.message_log import MessageLog
-
 
 _TYPE_REGISTRY: dict[str, type[Any]] = {}
 
@@ -239,6 +239,9 @@ class InMemoryMessageLog:
     def clear(self) -> None:
         self._messages.clear()
 
+    def close(self) -> None:
+        """Release resources (none held). Idempotent."""
+
 
 class SQLiteMessageLog:
     """SQLite-backed append-only message log with typed replay."""
@@ -354,6 +357,9 @@ class SQLiteMessageLog:
     def clear(self) -> None:
         with self._connect() as conn:
             conn.execute("DELETE FROM messages")
+
+    def close(self) -> None:
+        """No persistent connection is held; provided for MessageLog contract. Idempotent."""
 
 
 # Verify protocol conformance.

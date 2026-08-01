@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from collections.abc import Mapping
+from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any, Mapping
-from uuid import UUID, uuid5, NAMESPACE_URL
+from typing import Any
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from domain.commands import PlaceOrderCommand
 from domain.entities import Account, DepthLevel, MarketDepth, Order, Position, Quote
@@ -237,7 +238,7 @@ class UpstoxWire:
             instrument_id=instrument_id,
             bids=bids,
             asks=asks,
-            timestamp=datetime.now(timezone.utc),
+            timestamp=datetime.now(UTC),
         )
 
     def from_place_command(self, command: PlaceOrderCommand) -> dict[str, Any]:
@@ -321,7 +322,7 @@ class UpstoxWire:
         return Account(
             account_id=AccountId(value="upstox"),
             balance=cash,
-            margin=Money(amount=Decimal("0"), currency="INR"),
+            margin=Money(amount=Decimal(0), currency="INR"),
             equity=cash,
         )
 

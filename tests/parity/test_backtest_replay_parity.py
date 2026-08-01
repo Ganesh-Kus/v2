@@ -18,13 +18,11 @@ import pytest
 from application.analytics.engines import BacktestEngine, ReplayEngine
 from application.execution import (
     ExecutionEngine,
-    InMemoryOrderStore,
     ReplayFillSource,
     SimulatedFillSource,
 )
+from application.execution.execution_engine import _TradingCacheStore
 from application.execution.protocols import RiskCheckResult
-from application.oms.order_manager import OrderManager
-from application.oms.position_manager import PositionManager
 from application.oms.trading_cache import TradingCache
 from application.strategy.buy_and_hold import BuyAndHold
 from domain.commands import PlaceOrderCommand
@@ -33,7 +31,6 @@ from domain.enums import OrderSide, OrderStatus, OrderType, TimeInForce
 from domain.value_objects import CorrelationId, InstrumentId, Price, Quantity, TimeFrame
 from infrastructure.clock import FakeClock
 from infrastructure.message_bus import InMemoryMessageLog, MessageBus
-
 
 pytestmark = pytest.mark.parity
 
@@ -54,7 +51,7 @@ def _bars(n: int = 5) -> list[Bar]:
                 high=px,
                 low=px,
                 close=px,
-                volume=Quantity(value=Decimal("1")),
+                volume=Quantity(value=Decimal(1)),
                 timeframe=TimeFrame(value="1d"),
                 timestamp=start + timedelta(days=i),
             )
@@ -96,23 +93,21 @@ def _build_backtest_components(
 
     if cache is None:
         cache = TradingCache()
-    om = OrderManager(cache)
-    pm = PositionManager(cache)
 
     ee = ExecutionEngine(
         fill_source=SimulatedFillSource(),
         risk_manager=_ApproveRisk(),
         idempotency_guard=_MemoryIdempotency(),
-        order_manager=om,
-        position_manager=pm,
-        trading_cache=cache,
+        order_store=_TradingCacheStore(cache),
+        position_store=cache,
+        quote_store=cache,
         message_bus=bus,
         clock=clock,
     )
 
     strategy = BuyAndHold(
         bus=bus,
-        quantity=Quantity(value=Decimal("2")),
+        quantity=Quantity(value=Decimal(2)),
         correlation_id=correlation_id or _FIXED_CID,
     )
 
@@ -150,13 +145,13 @@ def _snapshot_orders_by_cid(cache: TradingCache) -> dict[str, tuple[OrderStatus,
 def test_backtest_deterministic_trade_count():
     """Running backtest twice with identical setup produces identical trade count."""
     # Run 1
-    engine1, bus1, clock1, ee1, strategy1, cache1 = _build_backtest_components()
+    engine1, bus1, _, _, strategy1, _ = _build_backtest_components()
     message_log1 = InMemoryMessageLog()
     bus1._message_log = message_log1
     bt_result1 = engine1.run(bars=_bars(5), strategy=strategy1)
 
     # Run 2 (fresh components, same setup)
-    engine2, bus2, clock2, ee2, strategy2, cache2 = _build_backtest_components()
+    engine2, bus2, _, _, strategy2, _ = _build_backtest_components()
     message_log2 = InMemoryMessageLog()
     bus2._message_log = message_log2
     bt_result2 = engine2.run(bars=_bars(5), strategy=strategy2)
@@ -171,14 +166,14 @@ def test_backtest_deterministic_cache_state():
     """Running backtest twice produces identical TradingCache state."""
     # Run 1
     cache1 = TradingCache()
-    engine1, bus1, clock1, ee1, strategy1, _ = _build_backtest_components(cache=cache1)
+    engine1, bus1, _, _, strategy1, _ = _build_backtest_components(cache=cache1)
     message_log1 = InMemoryMessageLog()
     bus1._message_log = message_log1
     engine1.run(bars=_bars(5), strategy=strategy1)
 
     # Run 2
     cache2 = TradingCache()
-    engine2, bus2, clock2, ee2, strategy2, _ = _build_backtest_components(cache=cache2)
+    engine2, bus2, _, _, strategy2, _ = _build_backtest_components(cache=cache2)
     message_log2 = InMemoryMessageLog()
     bus2._message_log = message_log2
     engine2.run(bars=_bars(5), strategy=strategy2)
@@ -196,13 +191,13 @@ def test_backtest_deterministic_cache_state():
 def test_backtest_deterministic_order_fsm():
     """Backtest produces identical order FSM transitions on repeated runs."""
     cache1 = TradingCache()
-    engine1, bus1, clock1, ee1, strategy1, _ = _build_backtest_components(cache=cache1)
+    engine1, bus1, _, _, strategy1, _ = _build_backtest_components(cache=cache1)
     message_log1 = InMemoryMessageLog()
     bus1._message_log = message_log1
     engine1.run(bars=_bars(3), strategy=strategy1)
 
     cache2 = TradingCache()
-    engine2, bus2, clock2, ee2, strategy2, _ = _build_backtest_components(cache=cache2)
+    engine2, bus2, _, _, strategy2, _ = _build_backtest_components(cache=cache2)
     message_log2 = InMemoryMessageLog()
     bus2._message_log = message_log2
     engine2.run(bars=_bars(3), strategy=strategy2)
@@ -284,16 +279,14 @@ def test_fill_source_parity_simulated_vs_replay():
     """ReplayFillSource with recorded fills produces identical cache as SimulatedFillSource."""
     # Phase 1: Run with SimulatedFillSource
     cache1 = TradingCache()
-    om1 = OrderManager(cache1)
-    pm1 = PositionManager(cache1)
 
     ee1 = ExecutionEngine(
         fill_source=SimulatedFillSource(),
         risk_manager=_ApproveRisk(),
         idempotency_guard=_MemoryIdempotency(),
-        order_manager=om1,
-        position_manager=pm1,
-        trading_cache=cache1,
+        order_store=_TradingCacheStore(cache1),
+        position_store=cache1,
+        quote_store=cache1,
     )
 
     cid = CorrelationId(value=uuid4())
@@ -301,8 +294,8 @@ def test_fill_source_parity_simulated_vs_replay():
         instrument_id=_INSTR,
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
-        quantity=Quantity(value=Decimal("5")),
-        price=Price(value=Decimal("100")),
+        quantity=Quantity(value=Decimal(5)),
+        price=Price(value=Decimal(100)),
         time_in_force=TimeInForce.DAY,
         correlation_id=cid,
     )
@@ -314,16 +307,14 @@ def test_fill_source_parity_simulated_vs_replay():
 
     # Phase 2: Run with ReplayFillSource
     cache2 = TradingCache()
-    om2 = OrderManager(cache2)
-    pm2 = PositionManager(cache2)
 
     ee2 = ExecutionEngine(
         fill_source=ReplayFillSource(recorded_fills=recorded_fills),
         risk_manager=_ApproveRisk(),
         idempotency_guard=_MemoryIdempotency(),
-        order_manager=om2,
-        position_manager=pm2,
-        trading_cache=cache2,
+        order_store=_TradingCacheStore(cache2),
+        position_store=cache2,
+        quote_store=cache2,
     )
 
     order2 = ee2.submit(cmd)
@@ -342,16 +333,14 @@ def test_fill_source_parity_simulated_vs_replay():
 def test_replay_fill_source_deterministic():
     """ReplayFillSource produces identical results on repeated use with same recorded fills."""
     cache1 = TradingCache()
-    om1 = OrderManager(cache1)
-    pm1 = PositionManager(cache1)
 
     ee1 = ExecutionEngine(
         fill_source=SimulatedFillSource(),
         risk_manager=_ApproveRisk(),
         idempotency_guard=_MemoryIdempotency(),
-        order_manager=om1,
-        position_manager=pm1,
-        trading_cache=cache1,
+        order_store=_TradingCacheStore(cache1),
+        position_store=cache1,
+        quote_store=cache1,
     )
 
     cid = CorrelationId(value=uuid4())
@@ -359,8 +348,8 @@ def test_replay_fill_source_deterministic():
         instrument_id=_INSTR,
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
-        quantity=Quantity(value=Decimal("5")),
-        price=Price(value=Decimal("100")),
+        quantity=Quantity(value=Decimal(5)),
+        price=Price(value=Decimal(100)),
         time_in_force=TimeInForce.DAY,
         correlation_id=cid,
     )
@@ -369,28 +358,24 @@ def test_replay_fill_source_deterministic():
 
     # Run replay twice with same recorded fills
     cache2a = TradingCache()
-    om2a = OrderManager(cache2a)
-    pm2a = PositionManager(cache2a)
     ee2a = ExecutionEngine(
         fill_source=ReplayFillSource(recorded_fills=recorded_fills),
         risk_manager=_ApproveRisk(),
         idempotency_guard=_MemoryIdempotency(),
-        order_manager=om2a,
-        position_manager=pm2a,
-        trading_cache=cache2a,
+        order_store=_TradingCacheStore(cache2a),
+        position_store=cache2a,
+        quote_store=cache2a,
     )
     order2a = ee2a.submit(cmd)
 
     cache2b = TradingCache()
-    om2b = OrderManager(cache2b)
-    pm2b = PositionManager(cache2b)
     ee2b = ExecutionEngine(
         fill_source=ReplayFillSource(recorded_fills=recorded_fills),
         risk_manager=_ApproveRisk(),
         idempotency_guard=_MemoryIdempotency(),
-        order_manager=om2b,
-        position_manager=pm2b,
-        trading_cache=cache2b,
+        order_store=_TradingCacheStore(cache2b),
+        position_store=cache2b,
+        quote_store=cache2b,
     )
     order2b = ee2b.submit(cmd)
 
@@ -412,8 +397,6 @@ def test_backtest_with_replay_fill_source_parity():
     """Backtest using SimulatedFillSource vs ReplayFillSource produces identical results."""
     # Phase 1: Backtest with SimulatedFillSource (record fills)
     cache1 = TradingCache()
-    om1 = OrderManager(cache1)
-    pm1 = PositionManager(cache1)
 
     bus1 = MessageBus()
     clock1 = FakeClock(start=datetime(2024, 1, 1, tzinfo=UTC))
@@ -422,16 +405,16 @@ def test_backtest_with_replay_fill_source_parity():
         fill_source=SimulatedFillSource(),
         risk_manager=_ApproveRisk(),
         idempotency_guard=_MemoryIdempotency(),
-        order_manager=om1,
-        position_manager=pm1,
-        trading_cache=cache1,
+        order_store=_TradingCacheStore(cache1),
+        position_store=cache1,
+        quote_store=cache1,
         message_bus=bus1,
         clock=clock1,
     )
 
     strategy1 = BuyAndHold(
         bus=bus1,
-        quantity=Quantity(value=Decimal("2")),
+        quantity=Quantity(value=Decimal(2)),
         correlation_id=_FIXED_CID,
     )
 
@@ -455,8 +438,6 @@ def test_backtest_with_replay_fill_source_parity():
 
     # Phase 2: Backtest with ReplayFillSource using recorded fills
     cache2 = TradingCache()
-    om2 = OrderManager(cache2)
-    pm2 = PositionManager(cache2)
 
     bus2 = MessageBus()
     clock2 = FakeClock(start=datetime(2024, 1, 1, tzinfo=UTC))
@@ -465,16 +446,16 @@ def test_backtest_with_replay_fill_source_parity():
         fill_source=ReplayFillSource(recorded_fills=recorded_fills),
         risk_manager=_ApproveRisk(),
         idempotency_guard=_MemoryIdempotency(),
-        order_manager=om2,
-        position_manager=pm2,
-        trading_cache=cache2,
+        order_store=_TradingCacheStore(cache2),
+        position_store=cache2,
+        quote_store=cache2,
         message_bus=bus2,
         clock=clock2,
     )
 
     strategy2 = BuyAndHold(
         bus=bus2,
-        quantity=Quantity(value=Decimal("2")),
+        quantity=Quantity(value=Decimal(2)),
         correlation_id=_FIXED_CID,
     )
 

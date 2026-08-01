@@ -142,7 +142,6 @@ class PaperGateway:
 
     def load_instruments(self) -> None:
         """Paper broker has no external instrument source (noop)."""
-        pass
 
     def search(self, query: str) -> list[Instrument]:
         """Search paper broker instruments by symbol."""

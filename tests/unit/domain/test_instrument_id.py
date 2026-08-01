@@ -97,7 +97,7 @@ class TestEqualityAndHashing:
         assert hash(a) == hash(b)
 
     def test_strike_precision_normalized(self) -> None:
-        a = InstrumentId.option("NFO", "NIFTY", date(2026, 7, 30), Decimal("24000"), "CE")
+        a = InstrumentId.option("NFO", "NIFTY", date(2026, 7, 30), Decimal(24000), "CE")
         b = InstrumentId.option("NFO", "NIFTY", date(2026, 7, 30), Decimal("24000.0"), "CE")
         assert a == b
         assert hash(a) == hash(b)

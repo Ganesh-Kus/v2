@@ -1,0 +1,80 @@
+# Safety and Operations
+
+## 1. Goal
+
+Define the operational guarantees and protections that must exist in v3.
+
+This section must reflect the actual protections already in the shared transport and token lifecycle layer, especially:
+- src/plugins/brokers/common/transport.py
+- src/plugins/brokers/common/token_lifecycle.py
+- src/plugins/brokers/common/circuit_breaker.py
+- src/plugins/brokers/common/rate_limit.py
+- src/plugins/brokers/common/retry.py
+
+## 2. Safety guarantees
+
+### 2.1 Order safety
+- live order placement disabled by default
+- explicit runtime flag required for live execution
+- order requests validated before submission
+- idempotency enforced using correlation id
+
+### 2.2 Token safety
+- tokens are refreshed automatically when close to expiry or rejected
+- refresh occurs under lock and cooldown rules
+- refresh failures are surfaced as typed errors
+
+### 2.3 Rate limiting
+- local bucket limits are enforced for request bursts
+- retries are limited and time-bounded
+- 429 / throttling conditions are treated as operational events
+- the shared HttpTransport applies local limiter acquisition before sending requests
+- a 429 triggers a cooldown on the corresponding bucket and raises RateLimitExceeded
+- write endpoints are treated conservatively for retry safety
+
+This is already implemented via MultiBucketRateLimiter, default_bucket_for_path(), and is_write_endpoint().
+
+### 2.4 Retry safety
+- only retry safe requests
+- avoid retrying ambiguous state-changing calls without idempotency guard
+- retries follow exponential backoff with jitter
+- write operations are treated as non-retryable by default unless the client explicitly marks them safe
+- 401/403 triggers a single re-auth pass with token refresh before giving up
+- retryable HTTP statuses include 429, 500, 502, 503, 504 by default
+
+This behavior is enforced by RetryableHttpClient and the HttpTransport _request flow.
+
+### 2.5 Kill switch
+- a runtime-level kill switch must disable new live order placement
+- strategies and services should fail closed when emergency mode is active
+- broker capability flags include supports_kill_switch and the gateway surfaces expose it through capability metadata
+- this must be enforced at broker-feature checks rather than hidden inside strategy code
+
+This matches the actual BrokerCapabilities model and the Dhan/Upstox implementation flags.
+
+## 3. Observability requirements
+
+The runtime must expose:
+- auth failures
+- token refresh events
+- rate-limit events
+- retry attempts
+- broker health summary
+- order request outcomes
+- token broadcast and scheduler health
+- request metrics and rate-limit counters via BrokerMetrics / NoOpMetrics
+
+The current system already records request duration, auth refreshes, and rate-limit triggers in the transport layer to support operational analysis.
+
+## 4. Operational mode requirements
+
+- paper mode should be safe and deterministic
+- replay mode should be deterministic and inspectable
+- live mode should require explicit opt-in and operational monitoring
+
+## 5. Acceptance criteria
+
+- order safety checks are default-on
+- token refresh and retry behavior is tested
+- kill switch blocks order placement in runtime
+- logs and metrics allow root-cause analysis

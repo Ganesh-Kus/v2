@@ -15,7 +15,7 @@ Shared behavior lives in ``common.extensions.BaseDepthExtension``.
 
 from __future__ import annotations
 
-from typing import ClassVar, TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from domain.enums import ExchangeId
 from domain.value_objects import InstrumentId
@@ -40,7 +40,7 @@ class UpstoxForeverOrderExtension:
 
     _broker_name: ClassVar[str] = "upstox"
 
-    def __init__(self, gateway: "UpstoxGateway") -> None:
+    def __init__(self, gateway: UpstoxGateway) -> None:
         self._gateway = gateway
 
     def place(self, body: dict) -> object:
@@ -65,7 +65,7 @@ class UpstoxCommonExtensions:
 
     _broker_name: ClassVar[str] = "upstox"
 
-    def __init__(self, gateway: "UpstoxGateway") -> None:
+    def __init__(self, gateway: UpstoxGateway) -> None:
         self._gateway = gateway
 
     def kill_switch(self, enable: bool = True) -> dict:

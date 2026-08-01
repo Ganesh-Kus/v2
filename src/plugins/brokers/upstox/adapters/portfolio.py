@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from domain.entities import Account, Position
 from plugins.brokers.common.portfolio_base import BasePortfolioAdapter
 from plugins.brokers.upstox.wire import UpstoxWire
 

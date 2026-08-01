@@ -103,7 +103,6 @@ _HFT = "https://api-hft.upstox.com/v3"
 
 class TestUpstoxOrdersAdvanced:
     def test_place_slice_order(self, transport, orders_adapter, reliance_equity, wire):
-        from decimal import Decimal
         from uuid import uuid4
 
         from domain.commands import PlaceOrderCommand
@@ -115,7 +114,7 @@ class TestUpstoxOrdersAdvanced:
             instrument_id=reliance_equity,
             side=OrderSide.BUY,
             order_type=OrderType.LIMIT,
-            quantity=Quantity(value=Decimal("25")),
+            quantity=Quantity(value=Decimal(25)),
             price=Price(value=Decimal("2500.0")),
             time_in_force=TimeInForce.DAY,
             correlation_id=CorrelationId(value=uuid4()),
@@ -261,7 +260,6 @@ class TestUpstoxGatewayOrders:
         assert result == [{"trade_id": "T1"}]
 
     def test_place_slice_order_delegates(self, reliance_equity):
-        from decimal import Decimal
         from uuid import uuid4
 
         from domain.commands import PlaceOrderCommand
@@ -275,7 +273,7 @@ class TestUpstoxGatewayOrders:
             instrument_id=reliance_equity,
             side=OrderSide.BUY,
             order_type=OrderType.LIMIT,
-            quantity=Quantity(value=Decimal("10")),
+            quantity=Quantity(value=Decimal(10)),
             price=Price(value=Decimal("2500.0")),
             time_in_force=TimeInForce.DAY,
             correlation_id=CorrelationId(value=uuid4()),

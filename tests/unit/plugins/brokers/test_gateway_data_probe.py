@@ -13,7 +13,7 @@ so the instrument master is bypassed (already covered by autoload tests).
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -179,8 +179,8 @@ def test_dhan_history_daily_hits_charts_historical(
     bars = dhan_gateway.history(
         InstrumentId.parse("NSE:RELIANCE"),
         TimeFrame(value="day"),
-        datetime(2024, 1, 1, tzinfo=timezone.utc),
-        datetime(2024, 1, 2, tzinfo=timezone.utc),
+        datetime(2024, 1, 1, tzinfo=UTC),
+        datetime(2024, 1, 2, tzinfo=UTC),
     )
     assert isinstance(bars, list)
     assert all(isinstance(b, Bar) for b in bars)
@@ -191,7 +191,7 @@ def test_dhan_history_daily_hits_charts_historical(
 
 def test_dhan_missing_symbol_raises(dhan_gateway: DhanGateway) -> None:
     dhan_gateway.connect()
-    with pytest.raises(Exception):
+    with pytest.raises(KeyError):
         dhan_gateway.ltp(InstrumentId.parse("NSE:UNKNOWN"))
     dhan_gateway.close()
 
@@ -282,8 +282,8 @@ def test_upstox_history_day_hits_historical_candle(
     bars = upstox_gateway.history(
         InstrumentId.parse("NSE:RELIANCE"),
         TimeFrame(value="day"),
-        datetime(2024, 1, 1, tzinfo=timezone.utc),
-        datetime(2024, 1, 2, tzinfo=timezone.utc),
+        datetime(2024, 1, 1, tzinfo=UTC),
+        datetime(2024, 1, 2, tzinfo=UTC),
     )
     assert isinstance(bars, list)
     assert all(isinstance(b, Bar) for b in bars)

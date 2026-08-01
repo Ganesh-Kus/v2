@@ -4,18 +4,19 @@ ExecutionTargetResolver, Startup, and Runtime dataclass.
 
 from __future__ import annotations
 
+from typing import ClassVar
 from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
 
+from application.execution.execution_engine import ExecutionEngine
 from application.execution.fill_sources import (
     BrokerFillSource,
     PaperFillSource,
     ReplayFillSource,
     SimulatedFillSource,
 )
-from application.execution.execution_engine import ExecutionEngine
 from application.risk.risk_manager import RiskManager
 from config.schema import AppConfig, Environment
 from domain.enums import BrokerId
@@ -28,7 +29,6 @@ from runtime.factory import RuntimeFactory
 from runtime.runtime import Runtime
 from runtime.startup import boot
 from shared.errors import LifecycleError
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -82,7 +82,7 @@ class TestRuntimeDataclass:
 class TestExecutionTargetResolver:
     """REPLAY/BACKTEST/PAPER/LIVE → (FillSource, Clock) matrix."""
 
-    _MATRIX = [
+    _MATRIX: ClassVar[list[tuple[Environment, type, type]]] = [
         (Environment.REPLAY, ReplayFillSource, FakeClock),
         (Environment.BACKTEST, SimulatedFillSource, FakeClock),
         (Environment.PAPER, PaperFillSource, SystemClock),

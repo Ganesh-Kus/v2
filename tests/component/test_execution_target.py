@@ -42,7 +42,7 @@ def test_live_uses_broker_adapter_when_provided() -> None:
     adapter = object()
     fill = resolve_fill_source(Environment.LIVE, broker_adapter=adapter)
     assert isinstance(fill, BrokerFillSource)
-    assert fill._adapter is adapter  # noqa: SLF001
+    assert fill._adapter is adapter
 
 
 def test_paper_ignores_broker_adapter_on_submit() -> None:
@@ -60,8 +60,8 @@ def test_paper_ignores_broker_adapter_on_submit() -> None:
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
-        quantity=Quantity(value=Decimal("1")),
-        price=Price(value=Decimal("100")),
+        quantity=Quantity(value=Decimal(1)),
+        price=Price(value=Decimal(100)),
         time_in_force=TimeInForce.DAY,
         correlation_id=CorrelationId(value=uuid4()),
     )

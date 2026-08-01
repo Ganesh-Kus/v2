@@ -7,7 +7,6 @@ older integrations do not get a second, incompatible persistence format.
 
 from infrastructure.message_bus.log import (
     InMemoryMessageLog,
-    MessageLog,
     SQLiteMessageLog,
 )
 

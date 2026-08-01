@@ -9,7 +9,6 @@ from typing import Any
 from domain.enums import ComponentState
 from shared.errors import LifecycleError
 
-
 # Valid transitions: from -> frozenset of allowed next states
 _TRANSITIONS: dict[ComponentState, frozenset[ComponentState]] = {
     ComponentState.UNINITIALIZED: frozenset({ComponentState.INITIALIZED, ComponentState.ERROR}),

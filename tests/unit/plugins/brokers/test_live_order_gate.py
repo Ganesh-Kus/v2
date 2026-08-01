@@ -25,7 +25,7 @@ def command() -> PlaceOrderCommand:
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         side=OrderSide.BUY,
         order_type=OrderType.MARKET,
-        quantity=Quantity(Decimal("1")),
+        quantity=Quantity(Decimal(1)),
         price=None,
         time_in_force=TimeInForce.DAY,
         correlation_id=CorrelationId(uuid4()),

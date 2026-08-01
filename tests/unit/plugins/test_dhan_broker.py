@@ -29,7 +29,6 @@ from plugins.brokers.dhan.connection import DhanConnection
 from plugins.brokers.dhan.gateway import DhanGateway
 from plugins.brokers.dhan.wire import DhanWire
 
-
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
@@ -99,7 +98,7 @@ def _sample_command() -> PlaceOrderCommand:
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
-        quantity=Quantity(Decimal("10")),
+        quantity=Quantity(Decimal(10)),
         price=Price(Decimal("2500.50")),
         time_in_force=TimeInForce.DAY,
         correlation_id=CorrelationId(value=MagicMock()),
@@ -152,7 +151,7 @@ class TestWireFromPlaceCommand:
             instrument_id=InstrumentId.parse("NSE:TCS"),
             side=OrderSide.SELL,
             order_type=OrderType.MARKET,
-            quantity=Quantity(Decimal("5")),
+            quantity=Quantity(Decimal(5)),
             price=None,
             time_in_force=TimeInForce.DAY,
             correlation_id=CorrelationId(value=MagicMock()),
@@ -209,10 +208,10 @@ class TestWireToOrder:
         assert order.instrument_id == InstrumentId.parse("NSE:RELIANCE")
         assert order.side == OrderSide.BUY
         assert order.order_type == OrderType.LIMIT
-        assert order.quantity == Quantity(Decimal("10"))
+        assert order.quantity == Quantity(Decimal(10))
         assert order.price == Price(Decimal("2500.0"))
         assert order.status == OrderStatus.FILLED
-        assert order.filled_quantity == Quantity(Decimal("10"))
+        assert order.filled_quantity == Quantity(Decimal(10))
 
     def test_converts_pending_order(self, wire: DhanWire) -> None:
         native = {
@@ -275,7 +274,7 @@ class TestWireToPosition:
         }
         pos = wire.to_position(native)
         assert pos.instrument_id == InstrumentId.parse("NSE:RELIANCE")
-        assert pos.quantity == Quantity(Decimal("10"))
+        assert pos.quantity == Quantity(Decimal(10))
         assert pos.avg_price == Price(Decimal("2500.0"))
         assert pos.realized_pnl == Money(amount=Decimal("150.0"), currency="INR")
         assert pos.unrealized_pnl == Money(amount=Decimal("200.0"), currency="INR")

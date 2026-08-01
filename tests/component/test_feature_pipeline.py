@@ -20,7 +20,7 @@ def _bar(close: str, ts: datetime | None = None) -> Bar:
         high=c,
         low=c,
         close=c,
-        volume=Quantity(value=Decimal("1")),
+        volume=Quantity(value=Decimal(1)),
         timeframe=TimeFrame(value="1d"),
         timestamp=ts or datetime(2024, 1, 2, tzinfo=UTC),
     )

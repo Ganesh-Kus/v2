@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 from datetime import datetime
-from decimal import Decimal
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
-from domain.entities import Bar, MarketDepth, Quote
-from domain.value_objects import InstrumentId, Price, Quantity, TimeFrame
-from plugins.brokers.common.market_data import BaseMarketDataAdapter, build_bar, parse_datetime, parse_decimal
+from domain.entities import Bar, Quote
+from domain.value_objects import InstrumentId, Price, TimeFrame
+from plugins.brokers.common.market_data import (
+    BaseMarketDataAdapter,
+    build_bar,
+    parse_datetime,
+    parse_decimal,
+)
 from plugins.brokers.upstox.wire import UpstoxWire
 
 if TYPE_CHECKING:
@@ -23,7 +27,7 @@ class UpstoxMarketDataAdapter(BaseMarketDataAdapter[UpstoxWire]):
     # Upstox /historical-candle only supports this restricted interval set
     # (per live API: UDAPI1020 — "Interval accepts one of
     # (1minute,30minute,day,week,month)"). Anything else 400s at the broker.
-    _INTERVAL_MAP = {
+    _INTERVAL_MAP: ClassVar[dict[str, str]] = {
         "1": "1minute", "1m": "1minute", "1M": "1minute",
         "30": "30minute", "30m": "30minute", "30M": "30minute",
         "day": "day", "d": "day", "DAY": "day",

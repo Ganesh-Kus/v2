@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, Any
 
 from domain.value_objects import InstrumentId
 from plugins.brokers.upstox.wire import UpstoxWire
-from shared.errors import MappingError
 
 if TYPE_CHECKING:
     from plugins.brokers.common.transport import BaseTransport

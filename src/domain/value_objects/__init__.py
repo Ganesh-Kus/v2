@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import date, datetime
-from decimal import Decimal
+from datetime import UTC, date, datetime
+from decimal import Decimal, InvalidOperation
 from typing import ClassVar
 from uuid import UUID
 
@@ -104,7 +104,7 @@ class InstrumentId:
         return cls.future(exchange, underlying, expiry, kind=AssetKind.COMMODITY.value)
 
     @classmethod
-    def option(cls, exchange: str, underlying: str, expiry: date, strike: Decimal | float | int, right: str) -> InstrumentId:
+    def option(cls, exchange: str, underlying: str, expiry: date, strike: Decimal | float, right: str) -> InstrumentId:
         return cls(
             exchange=exchange,
             underlying=underlying,
@@ -157,13 +157,13 @@ class InstrumentId:
         right: str | None = None
         if len(parts) > 2 and parts[2]:
             if re.match(r"^\d{8}$", parts[2]):
-                expiry = datetime.strptime(parts[2], "%Y%m%d").date()
+                expiry = datetime.strptime(parts[2], "%Y%m%d").replace(tzinfo=UTC).date()
             elif parts[2].upper() == "FUT":
                 right = "FUT"
         if len(parts) > 3 and parts[3]:
             try:
                 strike = Decimal(parts[3])
-            except Exception:
+            except (ValueError, TypeError, InvalidOperation):
                 if parts[3].upper() == "FUT":
                     right = "FUT"
         if len(parts) > 4 and parts[4]:

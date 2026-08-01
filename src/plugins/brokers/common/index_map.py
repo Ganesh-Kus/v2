@@ -272,7 +272,7 @@ def is_index(symbol: str) -> bool:
     return _normalize(symbol) in INDEX_SYMBOLS
 
 
-def is_pure_index(instrument_id: "InstrumentId") -> bool:
+def is_pure_index(instrument_id: InstrumentId) -> bool:
     """True only when *instrument_id* is the spot index itself (not a derivative
     on an index).
 

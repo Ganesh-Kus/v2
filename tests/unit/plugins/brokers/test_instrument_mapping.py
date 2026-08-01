@@ -8,11 +8,10 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from domain.symbols import normalize_symbol, normalize_exchange, make_position_key
+from domain.symbols import make_position_key, normalize_exchange, normalize_symbol
 from domain.value_objects import InstrumentId
 from plugins.brokers.common.instruments import InMemoryInstrumentResolver
 from plugins.brokers.common.instruments_keys import generate_alternate_keys
-
 
 # --- domain.symbols (single source of truth) -------------------------------
 
@@ -40,7 +39,7 @@ def test_alternate_keys_option_spaced_and_compact() -> None:
         symbol="NIFTY",
         inst_type="OPTION",
         expiry="2026-06-25",
-        strike=Decimal("25000"),
+        strike=Decimal(25000),
         option_type="CE",
         underlying="NIFTY",
         canonical_symbol="NIFTY 50",
@@ -57,7 +56,7 @@ def test_alternate_keys_put_and_future() -> None:
         symbol="NIFTY",
         inst_type="OPTION",
         expiry="2026-06-25",
-        strike=Decimal("25000"),
+        strike=Decimal(25000),
         option_type="PE",
         underlying="NIFTY",
         canonical_symbol=None,
@@ -82,7 +81,7 @@ def test_alternate_keys_dedup_via_seen_set() -> None:
         symbol="NIFTY",
         inst_type="OPTION",
         expiry="2026-06-25",
-        strike=Decimal("25000"),
+        strike=Decimal(25000),
         option_type="CE",
         underlying="NIFTY",
         canonical_symbol="NIFTY 50",

@@ -5,8 +5,6 @@ from __future__ import annotations
 from decimal import Decimal
 from uuid import uuid4
 
-
-from domain.reconciliation import DriftItem, ReconciliationEngine
 from domain.entities import Account, Order, Position
 from domain.enums import (
     DriftSeverity,
@@ -15,6 +13,7 @@ from domain.enums import (
     OrderType,
     TimeInForce,
 )
+from domain.reconciliation import DriftItem, ReconciliationEngine
 from domain.value_objects import (
     AccountId,
     CorrelationId,
@@ -58,7 +57,7 @@ def _position(
     qty: str = "10",
     avg_price: str = "100",
 ) -> Position:
-    zero = Money(amount=Decimal("0"), currency="INR")
+    zero = Money(amount=Decimal(0), currency="INR")
     return Position(
         instrument_id=InstrumentId.parse(inst),
         quantity=Quantity(value=Decimal(qty)),

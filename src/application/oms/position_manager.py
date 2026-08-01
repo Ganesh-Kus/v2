@@ -23,7 +23,7 @@ class PositionManager:
             trade_id=order.order_id.value,
             order_id=order.order_id,
             instrument_id=order.instrument_id,
-            price=order.price or Price(value=Decimal("0")),
+            price=order.price or Price(value=Decimal(0)),
             quantity=order.filled_quantity,
             side=order.side,
             timestamp=datetime.now(UTC),
@@ -35,10 +35,10 @@ class PositionManager:
         if existing is None:
             pos = Position(
                 instrument_id=trade.instrument_id,
-                quantity=Quantity(value=Decimal("0")),
-                avg_price=Price(value=Decimal("0")),
-                realized_pnl=Money(amount=Decimal("0"), currency=_CURRENCY),
-                unrealized_pnl=Money(amount=Decimal("0"), currency=_CURRENCY),
+                quantity=Quantity(value=Decimal(0)),
+                avg_price=Price(value=Decimal(0)),
+                realized_pnl=Money(amount=Decimal(0), currency=_CURRENCY),
+                unrealized_pnl=Money(amount=Decimal(0), currency=_CURRENCY),
             )
         else:
             pos = existing
@@ -50,7 +50,7 @@ class PositionManager:
         if old_qty == 0 or (old_qty > 0 and signed > 0) or (old_qty < 0 and signed < 0):
             # opening / increasing same side — weighted average
             if new_qty == 0:
-                avg = Decimal("0")
+                avg = Decimal(0)
             else:
                 abs_old = abs(old_qty)
                 abs_new = abs(new_qty)
@@ -70,7 +70,7 @@ class PositionManager:
                 currency=pos.realized_pnl.currency,
             )
             if new_qty == 0:
-                avg = Decimal("0")
+                avg = Decimal(0)
             elif (old_qty > 0) != (new_qty > 0):
                 # flipped — leftover opens at trade price
                 avg = trade.price.value

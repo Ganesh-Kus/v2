@@ -5,8 +5,9 @@ from __future__ import annotations
 from decimal import Decimal
 from uuid import uuid4
 
-from hypothesis import given, assume, settings, strategies as st
-from hypothesis.strategies import integers, decimals, booleans, lists
+from hypothesis import assume, given, settings
+from hypothesis import strategies as st
+from hypothesis.strategies import booleans, decimals, integers, lists
 
 from application.risk.context import RiskContext
 from application.risk.rules import (
@@ -21,7 +22,6 @@ from domain.commands import PlaceOrderCommand
 from domain.entities import Position
 from domain.enums import OrderSide, OrderType, ProductType, TimeInForce
 from domain.value_objects import CorrelationId, InstrumentId, Money, Price, Quantity
-
 
 # ── Strategies ────────────────────────────────────────────────────────────
 
@@ -46,24 +46,24 @@ def time_in_forces():
 
 
 positive_decimal = decimals(
-    min_value=Decimal("0"),
-    max_value=Decimal("1000000000"),
+    min_value=Decimal(0),
+    max_value=Decimal(1000000000),
     allow_nan=False,
     allow_infinity=False,
     places=8,
 )
 
 non_negative_decimal = decimals(
-    min_value=Decimal("0"),
-    max_value=Decimal("1000000000"),
+    min_value=Decimal(0),
+    max_value=Decimal(1000000000),
     allow_nan=False,
     allow_infinity=False,
     places=8,
 )
 
 any_decimal = decimals(
-    min_value=Decimal("-1000000000"),
-    max_value=Decimal("1000000000"),
+    min_value=Decimal(-1000000000),
+    max_value=Decimal(1000000000),
     allow_nan=False,
     allow_infinity=False,
     places=2,
@@ -134,11 +134,11 @@ def risk_rules_engines(
         return st.just(RiskRulesEngine(rules))
 
     all_rules = [
-        OrderSizeRule(max_qty=Decimal("100")),
-        PositionLimitRule(max_qty=Decimal("500")),
-        DailyLossRule(max_loss=Decimal("50000")),
+        OrderSizeRule(max_qty=Decimal(100)),
+        PositionLimitRule(max_qty=Decimal(500)),
+        DailyLossRule(max_loss=Decimal(50000)),
         OrderRateRule(max_orders=100),
-        NotionalRule(max_notional=Decimal("1000000")),
+        NotionalRule(max_notional=Decimal(1000000)),
     ]
 
     return st.builds(
@@ -151,9 +151,9 @@ def risk_rules_engines(
 
 def _make_command(
     *,
-    qty: Decimal = Decimal("10"),
+    qty: Decimal = Decimal(10),
     side: OrderSide = OrderSide.BUY,
-    price: Decimal = Decimal("2500"),
+    price: Decimal = Decimal(2500),
     order_type: OrderType = OrderType.LIMIT,
     product_type: ProductType | None = None,
 ) -> PlaceOrderCommand:
@@ -171,18 +171,18 @@ def _make_command(
 
 def _make_context(
     *,
-    position_qty: Decimal = Decimal("0"),
-    daily_pnl: Decimal = Decimal("0"),
+    position_qty: Decimal = Decimal(0),
+    daily_pnl: Decimal = Decimal(0),
     order_count: int = 0,
-    available_margin: Decimal = Decimal("1000000"),
+    available_margin: Decimal = Decimal(1000000),
 ) -> RiskContext:
-    zero = Money(amount=Decimal("0"), currency="INR")
+    zero = Money(amount=Decimal(0), currency="INR")
     iid = InstrumentId.parse("NSE:RELIANCE")
     positions = {
         iid: Position(
             instrument_id=iid,
             quantity=Quantity(value=position_qty),
-            avg_price=Price(value=Decimal("2500")),
+            avg_price=Price(value=Decimal(2500)),
             realized_pnl=zero,
             unrealized_pnl=zero,
         )
@@ -211,11 +211,11 @@ def test_empty_rules_approves_all() -> None:
 @given(
     st.lists(
         st.sampled_from([
-            OrderSizeRule(max_qty=Decimal("100")),
-            PositionLimitRule(max_qty=Decimal("500")),
-            DailyLossRule(max_loss=Decimal("50000")),
+            OrderSizeRule(max_qty=Decimal(100)),
+            PositionLimitRule(max_qty=Decimal(500)),
+            DailyLossRule(max_loss=Decimal(50000)),
             OrderRateRule(max_orders=100),
-            NotionalRule(max_notional=Decimal("1000000")),
+            NotionalRule(max_notional=Decimal(1000000)),
         ]),
         min_size=1,
         max_size=5,
@@ -225,7 +225,7 @@ def test_empty_rules_approves_all() -> None:
 def test_engine_idempotent(rules: list) -> None:
     """Same input to same engine yields same result (idempotent)."""
     engine = RiskRulesEngine(rules)
-    cmd = _make_command(qty=Decimal("10"))
+    cmd = _make_command(qty=Decimal(10))
     ctx = _make_context()
 
     result1 = engine.check(cmd, ctx)
@@ -240,11 +240,11 @@ def test_engine_idempotent(rules: list) -> None:
 @given(
     st.lists(
         st.sampled_from([
-            OrderSizeRule(max_qty=Decimal("100")),
-            PositionLimitRule(max_qty=Decimal("500")),
-            DailyLossRule(max_loss=Decimal("50000")),
+            OrderSizeRule(max_qty=Decimal(100)),
+            PositionLimitRule(max_qty=Decimal(500)),
+            DailyLossRule(max_loss=Decimal(50000)),
             OrderRateRule(max_orders=100),
-            NotionalRule(max_notional=Decimal("1000000")),
+            NotionalRule(max_notional=Decimal(1000000)),
         ]),
         min_size=2,
         max_size=5,
@@ -254,7 +254,7 @@ def test_engine_idempotent(rules: list) -> None:
 def test_engine_deterministic_order(rules: list) -> None:
     """Engine result depends only on rule order, not iteration."""
     engine = RiskRulesEngine(rules)
-    cmd = _make_command(qty=Decimal("10"))
+    cmd = _make_command(qty=Decimal(10))
     ctx = _make_context()
 
     # Run multiple times
@@ -282,8 +282,8 @@ def test_engine_first_failure_wins(
     daily_pnl: Decimal,
 ) -> None:
     """Engine stops at first failing rule; later rules never consulted."""
-    assume(max_qty > Decimal("0"))
-    assume(max_loss > Decimal("0"))
+    assume(max_qty > Decimal(0))
+    assume(max_loss > Decimal(0))
 
     # Rule 1: OrderSizeRule (fails if qty > max_qty)
     # Rule 2: DailyLossRule (fails if daily_pnl < -max_loss)
@@ -331,7 +331,7 @@ def test_engine_many_rules(
     order_count: int,
 ) -> None:
     """Engine with many rules still produces deterministic result."""
-    assume(all(max_val > Decimal("0") for _, max_val in rule_specs))
+    assume(all(max_val > Decimal(0) for _, max_val in rule_specs))
 
     rules = []
     for rule_cls, max_val in rule_specs:
@@ -365,7 +365,7 @@ def test_engine_many_rules(
 )
 def test_engine_max_quantity_propagates(order_qty: Decimal, max_qty: Decimal) -> None:
     """When OrderSizeRule rejects, max_quantity reflects the limit."""
-    assume(max_qty > Decimal("0"))
+    assume(max_qty > Decimal(0))
 
     engine = RiskRulesEngine([OrderSizeRule(max_qty=max_qty)])
     cmd = _make_command(qty=order_qty)
@@ -388,7 +388,7 @@ def test_engine_max_quantity_propagates(order_qty: Decimal, max_qty: Decimal) ->
 )
 def test_engine_max_notional_propagates(price: Decimal, qty: Decimal, max_notional: Decimal) -> None:
     """When NotionalRule rejects, max_notional reflects the limit."""
-    assume(max_notional > Decimal("0"))
+    assume(max_notional > Decimal(0))
 
     engine = RiskRulesEngine([NotionalRule(max_notional=max_notional)])
     cmd = _make_command(qty=qty, price=price)
@@ -419,7 +419,7 @@ def test_engine_order_type_agnostic(
     max_qty: Decimal,
 ) -> None:
     """OrderSizeRule applies regardless of order type."""
-    assume(max_qty > Decimal("0"))
+    assume(max_qty > Decimal(0))
 
     engine = RiskRulesEngine([OrderSizeRule(max_qty=max_qty)])
     cmd = _make_command(qty=order_qty, order_type=order_type)
@@ -447,7 +447,7 @@ def test_engine_position_limit_both_sides(
     max_qty: Decimal,
 ) -> None:
     """PositionLimitRule works for both BUY and SELL."""
-    assume(max_qty > Decimal("0"))
+    assume(max_qty > Decimal(0))
 
     engine = RiskRulesEngine([PositionLimitRule(max_qty=max_qty)])
     cmd = _make_command(qty=order_qty, side=side)
@@ -478,7 +478,7 @@ def test_engine_product_type_agnostic(
     max_qty: Decimal,
 ) -> None:
     """OrderSizeRule applies regardless of product type."""
-    assume(max_qty > Decimal("0"))
+    assume(max_qty > Decimal(0))
 
     engine = RiskRulesEngine([OrderSizeRule(max_qty=max_qty)])
     cmd = _make_command(qty=order_qty, product_type=product_type)
@@ -507,9 +507,9 @@ def test_engine_zero_values(order_qty: Decimal, max_qty: Decimal) -> None:
 
     result = engine.check(cmd, ctx)
 
-    if max_qty == Decimal("0"):
+    if max_qty == Decimal(0):
         # Zero limit rejects any positive qty, accepts zero qty
-        if order_qty == Decimal("0"):
+        if order_qty == Decimal(0):
             assert result.approved
         else:
             assert not result.approved
@@ -528,11 +528,11 @@ def test_engine_zero_values(order_qty: Decimal, max_qty: Decimal) -> None:
 )
 def test_engine_zero_price(order_qty: Decimal, max_qty: Decimal, price: Decimal) -> None:
     """Engine handles zero price (market orders) correctly."""
-    assume(max_qty > Decimal("0"))
+    assume(max_qty > Decimal(0))
 
     engine = RiskRulesEngine([
         OrderSizeRule(max_qty=max_qty),
-        NotionalRule(max_notional=Decimal("1000000")),
+        NotionalRule(max_notional=Decimal(1000000)),
     ])
     cmd = _make_command(qty=order_qty, price=price)
     ctx = _make_context()
@@ -542,7 +542,7 @@ def test_engine_zero_price(order_qty: Decimal, max_qty: Decimal, price: Decimal)
     # Notional should be zero when price is zero
     notional = order_qty * price
     size_fails = order_qty > max_qty
-    notional_fails = notional > Decimal("1000000")
+    notional_fails = notional > Decimal(1000000)
 
     if size_fails or notional_fails:
         assert not result.approved
@@ -556,7 +556,7 @@ def test_engine_zero_price(order_qty: Decimal, max_qty: Decimal, price: Decimal)
 )
 def test_engine_daily_loss_boundary(daily_pnl: Decimal, max_loss: Decimal) -> None:
     """DailyLossRule boundary: exactly -max_loss is allowed, -max_loss - epsilon is rejected."""
-    assume(max_loss > Decimal("0"))
+    assume(max_loss > Decimal(0))
 
     engine = RiskRulesEngine([DailyLossRule(max_loss=max_loss)])
 
@@ -607,7 +607,6 @@ def test_engine_order_rate_boundary(order_count: int, max_orders: int) -> None:
 def test_engine_rule_order_matters(rule_specs: list[tuple[type, Decimal]]) -> None:
     """Changing rule order can change which reason is returned (first failure wins)."""
     rules1 = []
-    rules2 = list(reversed(rule_specs))
 
     for rule_cls, max_val in rule_specs:
         if rule_cls == OrderSizeRule:
@@ -625,8 +624,8 @@ def test_engine_rule_order_matters(rule_specs: list[tuple[type, Decimal]]) -> No
     engine1 = RiskRulesEngine(rules1)
     engine2 = RiskRulesEngine(list(reversed(rules1)))
 
-    cmd = _make_command(qty=Decimal("1000"))  # Large qty to trigger limits
-    ctx = _make_context(position_qty=Decimal("1000"), daily_pnl=Decimal("-100000"), order_count=1000)
+    cmd = _make_command(qty=Decimal(1000))  # Large qty to trigger limits
+    ctx = _make_context(position_qty=Decimal(1000), daily_pnl=Decimal(-100000), order_count=1000)
 
     result1 = engine1.check(cmd, ctx)
     result2 = engine2.check(cmd, ctx)
@@ -648,17 +647,16 @@ def test_engine_all_pass_or_first_fails(rule_count: int, all_pass: bool) -> None
     """Engine approves iff all rules pass; first failure's reason is returned."""
     rules = []
     for i in range(rule_count):
-        max_qty = Decimal(str(10 * (i + 1)))
         if all_pass:
-            rules.append(OrderSizeRule(max_qty=Decimal("1000000")))
+            rules.append(OrderSizeRule(max_qty=Decimal(1000000)))
         else:
             if i == 0:
-                rules.append(OrderSizeRule(max_qty=Decimal("1")))  # Fails
+                rules.append(OrderSizeRule(max_qty=Decimal(1)))  # Fails
             else:
-                rules.append(OrderSizeRule(max_qty=Decimal("1000000")))
+                rules.append(OrderSizeRule(max_qty=Decimal(1000000)))
 
     engine = RiskRulesEngine(rules)
-    cmd = _make_command(qty=Decimal("5"))
+    cmd = _make_command(qty=Decimal(5))
     ctx = _make_context()
 
     result = engine.check(cmd, ctx)
@@ -679,7 +677,7 @@ def test_engine_all_pass_or_first_fails(rule_count: int, all_pass: bool) -> None
 )
 def test_engine_empty_positions_dict(order_qty: Decimal, max_qty: Decimal) -> None:
     """Engine handles empty positions dict (PositionLimitRule uses default 0)."""
-    assume(max_qty > Decimal("0"))
+    assume(max_qty > Decimal(0))
 
     engine = RiskRulesEngine([
         OrderSizeRule(max_qty=max_qty),
@@ -690,9 +688,9 @@ def test_engine_empty_positions_dict(order_qty: Decimal, max_qty: Decimal) -> No
     # Empty positions dict
     ctx = RiskContext(
         positions={},
-        daily_pnl=Decimal("0"),
+        daily_pnl=Decimal(0),
         order_count=0,
-        available_margin=Decimal("1000000"),
+        available_margin=Decimal(1000000),
     )
 
     result = engine.check(cmd, ctx)
@@ -720,8 +718,8 @@ def test_engine_all_rules_independent(
     max_loss: Decimal,
 ) -> None:
     """Each rule evaluates independently; engine combines with AND logic."""
-    assume(max_qty > Decimal("0"))
-    assume(max_loss > Decimal("0"))
+    assume(max_qty > Decimal(0))
+    assume(max_loss > Decimal(0))
 
     engine = RiskRulesEngine([
         OrderSizeRule(max_qty=max_qty),
@@ -748,11 +746,11 @@ def test_engine_all_rules_independent(
 @given(
     st.lists(
         st.sampled_from([
-            OrderSizeRule(max_qty=Decimal("100")),
-            PositionLimitRule(max_qty=Decimal("500")),
-            DailyLossRule(max_loss=Decimal("50000")),
+            OrderSizeRule(max_qty=Decimal(100)),
+            PositionLimitRule(max_qty=Decimal(500)),
+            DailyLossRule(max_loss=Decimal(50000)),
             OrderRateRule(max_orders=100),
-            NotionalRule(max_notional=Decimal("1000000")),
+            NotionalRule(max_notional=Decimal(1000000)),
         ]),
         min_size=0,
         max_size=5,

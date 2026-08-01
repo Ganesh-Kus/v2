@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import importlib
 import importlib.metadata
+import logging
 from typing import Any
+
+_log = logging.getLogger(__name__)
 
 from domain.enums import BrokerId
 from plugins.brokers.registry import get_plugin, list_plugins
@@ -24,9 +27,8 @@ def discover_brokers() -> dict[BrokerId, Any]:
         try:
             ep.load()()
             loaded_any = True
-        except Exception:
-            # missing optional plugin (e.g. paper mid-parallel build) — keep going
-            continue
+        except Exception as exc:  # noqa: BLE001 — missing optional plugin (e.g. paper mid-parallel build)
+            _log.debug("entry_point_load_failed: %s", exc)
 
     if not loaded_any:
         # ponytail: editable installs sometimes hide entry points — explicit imports

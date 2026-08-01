@@ -56,7 +56,7 @@ MarketDataAdapterPort = DataAdapter
 
 __all__ = [
     "DataAdapter",
-    "MarketDataAdapter",
     "DataAdapterPort",
+    "MarketDataAdapter",
     "MarketDataAdapterPort",
 ]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import FrozenInstanceError
 from decimal import Decimal
 
 import pytest
@@ -16,7 +17,7 @@ class TestBrokerCapabilities:
         caps = BrokerCapabilities(
             supported_asset_classes=frozenset({AssetClass.EQUITY}),
         )
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             caps.supports_market_order = False  # type: ignore[misc]
 
     def test_defaults(self) -> None:
@@ -39,10 +40,10 @@ class TestBrokerCapabilities:
             supports_modify=False,
             supports_cancel=False,
             supported_asset_classes=frozenset({AssetClass.DERIVATIVE}),
-            max_order_quantity=Quantity(Decimal("1000")),
-            max_order_value=Price(Decimal("100000")),
+            max_order_quantity=Quantity(Decimal(1000)),
+            max_order_value=Price(Decimal(100000)),
         )
         assert caps.supports_market_order is False
         assert caps.supports_stop_order is True
-        assert caps.max_order_quantity == Quantity(Decimal("1000"))
-        assert caps.max_order_value == Price(Decimal("100000"))
+        assert caps.max_order_quantity == Quantity(Decimal(1000))
+        assert caps.max_order_value == Price(Decimal(100000))

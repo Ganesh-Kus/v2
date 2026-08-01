@@ -16,7 +16,6 @@ from domain.value_objects import (
     StrategyId,
 )
 
-
 # ---------------------------------------------------------------------------
 # Strategy lifecycle events
 # ---------------------------------------------------------------------------
@@ -56,14 +55,14 @@ class CancelResult:
 class RiskContext:
     account_balance: Money
     open_positions: int = 0
-    daily_pnl: Money = field(default_factory=lambda: Money(amount=Decimal("0"), currency="INR"))
+    daily_pnl: Money = field(default_factory=lambda: Money(amount=Decimal(0), currency="INR"))
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
 class PortfolioContext:
     account_balance: Money
-    risk_budget: Money = field(default_factory=lambda: Money(amount=Decimal("0"), currency="INR"))
+    risk_budget: Money = field(default_factory=lambda: Money(amount=Decimal(0), currency="INR"))
     metadata: dict[str, Any] = field(default_factory=dict)
 
 

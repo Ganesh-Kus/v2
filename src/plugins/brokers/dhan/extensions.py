@@ -13,13 +13,12 @@ and ``common.extensions.BrokerExtensions`` for the registry seam.
 
 from __future__ import annotations
 
-from typing import ClassVar, TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from plugins.brokers.common.extensions import BaseDepthExtension
 
 if TYPE_CHECKING:
     from domain.commands import PlaceOrderCommand
-    from domain.value_objects import InstrumentId, OrderId
     from plugins.brokers.dhan.gateway import DhanGateway
 
 
@@ -33,7 +32,7 @@ class DhanSuperOrderExtension:
 
     _broker_name: ClassVar[str] = "dhan"
 
-    def __init__(self, gateway: "DhanGateway") -> None:
+    def __init__(self, gateway: DhanGateway) -> None:
         self._gateway = gateway
 
     def place(self, command: PlaceOrderCommand) -> object:
@@ -78,7 +77,7 @@ class DhanForeverOrderExtension:
 
     _broker_name: ClassVar[str] = "dhan"
 
-    def __init__(self, gateway: "DhanGateway") -> None:
+    def __init__(self, gateway: DhanGateway) -> None:
         self._gateway = gateway
 
     def place(self, body: dict) -> object:
@@ -103,7 +102,7 @@ class DhanCommonExtensions:
 
     _broker_name: ClassVar[str] = "dhan"
 
-    def __init__(self, gateway: "DhanGateway") -> None:
+    def __init__(self, gateway: DhanGateway) -> None:
         self._gateway = gateway
 
     def kill_switch(self, enable: bool = True) -> dict:

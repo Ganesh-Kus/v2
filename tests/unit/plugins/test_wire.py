@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from enum import Enum
 
@@ -22,7 +22,7 @@ class _Color(Enum):
 
 def test_to_decimal_from_str_int_float() -> None:
     assert BaseWireAdapter.to_decimal("12.50") == Decimal("12.50")
-    assert BaseWireAdapter.to_decimal(7) == Decimal("7")
+    assert BaseWireAdapter.to_decimal(7) == Decimal(7)
     assert BaseWireAdapter.to_decimal(Decimal("1.5")) == Decimal("1.5")
 
 
@@ -34,7 +34,7 @@ def test_to_datetime_from_iso_and_datetime() -> None:
     assert dt.month == 1
     assert dt.tzinfo is not None
 
-    already = datetime(2024, 1, 15, 10, 30, tzinfo=timezone.utc)
+    already = datetime(2024, 1, 15, 10, 30, tzinfo=UTC)
     assert BaseWireAdapter.to_datetime(already) is already
 
 
@@ -84,7 +84,7 @@ def _make_command(product_type: ProductType | None = None) -> PlaceOrderCommand:
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         side=OrderSide.BUY,
         order_type=OrderType.MARKET,
-        quantity=Quantity(value=Decimal("1")),
+        quantity=Quantity(value=Decimal(1)),
         price=None,
         time_in_force=TimeInForce.DAY,
         correlation_id=CorrelationId(value=__import__("uuid").uuid4()),
@@ -206,7 +206,7 @@ def _make_command_with_trigger(trigger=None, product_type=None):
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         side=OrderSide.BUY,
         order_type=OrderType.STOP,
-        quantity=Quantity(value=Decimal("1")),
+        quantity=Quantity(value=Decimal(1)),
         price=Price(value=Decimal("100.0")),
         time_in_force=TimeInForce.DAY,
         correlation_id=CorrelationId(value=__import__("uuid").uuid4()),

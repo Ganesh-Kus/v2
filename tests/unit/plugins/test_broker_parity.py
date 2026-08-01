@@ -12,9 +12,9 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from domain.enums import InstrumentType, OptionType
 import plugins.brokers.dhan.instrument_adapter as dhan_map
 import plugins.brokers.upstox.instrument_adapter as upstox_map
+from domain.enums import InstrumentType, OptionType
 
 
 def test_equity_converges() -> None:
@@ -49,11 +49,11 @@ def test_future_converges_despite_different_native_symbol_shapes() -> None:
 def test_option_converges() -> None:
     dhan_iid = dhan_map.to_instrument_id(
         symbol="NIFTY24JUL24000CE", exchange="NFO", instrument_type=InstrumentType.OPTION,
-        underlying="NIFTY", expiry=date(2026, 7, 30), strike=Decimal("24000"), option_type=OptionType.CALL,
+        underlying="NIFTY", expiry=date(2026, 7, 30), strike=Decimal(24000), option_type=OptionType.CALL,
     )
     upstox_iid = upstox_map.to_instrument_id(
         symbol="NIFTY", exchange="NFO", instrument_type=InstrumentType.OPTION,
-        underlying="NIFTY", expiry=date(2026, 7, 30), strike=Decimal("24000"), option_type=OptionType.CALL,
+        underlying="NIFTY", expiry=date(2026, 7, 30), strike=Decimal(24000), option_type=OptionType.CALL,
     )
     assert dhan_iid == upstox_iid
 

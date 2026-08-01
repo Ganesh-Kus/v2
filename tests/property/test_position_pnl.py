@@ -11,25 +11,23 @@ Tests invariants that must hold for all valid trade sequences:
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from decimal import Decimal
-from datetime import datetime, UTC
-from typing import Any
 
-from hypothesis import given, settings, strategies as st
+from hypothesis import given, settings
+from hypothesis import strategies as st
 from hypothesis.stateful import (
     RuleBasedStateMachine,
-    rule,
     initialize,
     invariant,
-    multiple,
+    rule,
 )
 
 from application.oms.position_manager import PositionManager
 from application.oms.trading_cache import TradingCache
-from domain.entities import Trade, Quote
+from domain.entities import Position, Quote, Trade
 from domain.enums import OrderSide
-from domain.value_objects import InstrumentId, Money, Price, Quantity, OrderId
-
+from domain.value_objects import InstrumentId, OrderId, Price, Quantity
 
 # ── Strategies ────────────────────────────────────────────────────────────
 
@@ -106,9 +104,9 @@ def test_realized_pnl_additive(trade1: Trade, trade2: Trade) -> None:
     # (This holds when trades don't interact - same side or offsetting)
     if trade1.side == trade2.side:
         # Same side - no realized PnL from either
-        assert pnl1 == Decimal("0")
-        assert pnl2 == Decimal("0")
-        assert pnl12 == Decimal("0")
+        assert pnl1 == Decimal(0)
+        assert pnl2 == Decimal(0)
+        assert pnl12 == Decimal(0)
 
 
 @given(
@@ -150,8 +148,8 @@ def test_long_realized_pnl_formula(entry_price: Decimal, exit_price: Decimal, qt
 
     expected_pnl = (exit_price - entry_price) * qty
     assert pos.realized_pnl.amount == expected_pnl
-    assert pos.quantity.value == Decimal("0")
-    assert pos.avg_price.value == Decimal("0")
+    assert pos.quantity.value == Decimal(0)
+    assert pos.avg_price.value == Decimal(0)
 
 
 @given(
@@ -193,8 +191,8 @@ def test_short_realized_pnl_formula(entry_price: Decimal, exit_price: Decimal, q
 
     expected_pnl = (entry_price - exit_price) * qty
     assert pos.realized_pnl.amount == expected_pnl
-    assert pos.quantity.value == Decimal("0")
-    assert pos.avg_price.value == Decimal("0")
+    assert pos.quantity.value == Decimal(0)
+    assert pos.avg_price.value == Decimal(0)
 
 
 @given(
@@ -209,8 +207,8 @@ def test_weighted_avg_price_long_only(prices: list[Decimal], qtys: list[Decimal]
 
     inst = InstrumentId.equity("NSE", "RELIANCE")
 
-    total_qty = Decimal("0")
-    total_value = Decimal("0")
+    total_qty = Decimal(0)
+    total_value = Decimal(0)
 
     for i, (price, qty) in enumerate(zip(prices, qtys)):
         trade = Trade(
@@ -226,11 +224,11 @@ def test_weighted_avg_price_long_only(prices: list[Decimal], qtys: list[Decimal]
         total_qty += qty
         total_value += price * qty
 
-    expected_avg = total_value / total_qty if total_qty > 0 else Decimal("0")
+    expected_avg = total_value / total_qty if total_qty > 0 else Decimal(0)
     # Use quantize for precise Decimal comparison
     assert pos.avg_price.value.quantize(Decimal("0.0000000001")) == expected_avg.quantize(Decimal("0.0000000001"))
     assert pos.quantity.value == total_qty
-    assert pos.realized_pnl.amount == Decimal("0")
+    assert pos.realized_pnl.amount == Decimal(0)
 
 
 @given(
@@ -245,8 +243,8 @@ def test_weighted_avg_price_short_only(prices: list[Decimal], qtys: list[Decimal
 
     inst = InstrumentId.equity("NSE", "RELIANCE")
 
-    total_qty = Decimal("0")
-    total_value = Decimal("0")
+    total_qty = Decimal(0)
+    total_value = Decimal(0)
 
     for i, (price, qty) in enumerate(zip(prices, qtys)):
         trade = Trade(
@@ -262,11 +260,11 @@ def test_weighted_avg_price_short_only(prices: list[Decimal], qtys: list[Decimal
         total_qty -= qty
         total_value += price * qty
 
-    expected_avg = total_value / abs(total_qty) if total_qty != 0 else Decimal("0")
+    expected_avg = total_value / abs(total_qty) if total_qty != 0 else Decimal(0)
     # Use quantize for precise Decimal comparison
     assert pos.avg_price.value.quantize(Decimal("0.0000000001")) == expected_avg.quantize(Decimal("0.0000000001"))
     assert pos.quantity.value == total_qty
-    assert pos.realized_pnl.amount == Decimal("0")
+    assert pos.realized_pnl.amount == Decimal(0)
 
 
 # ── Stateful property tests ──────────────────────────────────────────────
@@ -326,7 +324,7 @@ class PositionStateMachine(RuleBasedStateMachine):
         if pos is None:
             return
 
-        if pos.quantity.value == Decimal("0") and self.trades:
+        if pos.quantity.value == Decimal(0) and self.trades:
             # Full round-trip completed
             buys = [t for t in self.trades if t.side == OrderSide.BUY]
             sells = [t for t in self.trades if t.side == OrderSide.SELL]
@@ -344,17 +342,17 @@ class PositionStateMachine(RuleBasedStateMachine):
     def avg_price_zero_when_flat(self) -> None:
         """Average price must be zero when position is flat."""
         pos = self.cache.get_position(self.inst)
-        if pos is not None and pos.quantity.value == Decimal("0"):
-            assert pos.avg_price.value == Decimal("0")
+        if pos is not None and pos.quantity.value == Decimal(0):
+            assert pos.avg_price.value == Decimal(0)
 
     @invariant()
     def avg_price_consistent_with_unrealized_pnl(self) -> None:
         """If we had a mark price, unrealized PnL = (mark - avg_price) * qty."""
         pos = self.cache.get_position(self.inst)
-        if pos is not None and pos.quantity.value != Decimal("0"):
+        if pos is not None and pos.quantity.value != Decimal(0):
             # This is a property that would hold with a mark price
             # For now just verify avg_price is positive for non-zero positions
-            assert pos.avg_price.value > Decimal("0")
+            assert pos.avg_price.value > Decimal(0)
 
 
 TestPositionPnLProperties = PositionStateMachine.TestCase
@@ -409,10 +407,10 @@ def test_partial_close_realized_pnl(
     expected_realized = (exit_price - entry_price) * sell_qty
     assert pos.realized_pnl.amount == expected_realized
     assert pos.quantity.value == entry_qty - sell_qty
-    if pos.quantity.value != Decimal("0"):
+    if pos.quantity.value != Decimal(0):
         assert pos.avg_price.value == entry_price  # avg unchanged for partial close
     else:
-        assert pos.avg_price.value == Decimal("0")  # flat position resets avg to 0
+        assert pos.avg_price.value == Decimal(0)  # flat position resets avg to 0
 
 
 @given(
@@ -521,15 +519,15 @@ def test_multi_leg_realized_pnl_additive(
 
     expected = (mid_price - entry_price) * (qty // 2) + (exit_price - entry_price) * (qty - qty // 2)
     assert pos.realized_pnl.amount == expected
-    assert pos.quantity.value == Decimal("0")
+    assert pos.quantity.value == Decimal(0)
 
 
 # ── Unrealized PnL / Mark-to-Market tests ────────────────────────────────────
 
 def _calc_unrealized_pnl(pos: Position, mark_price: Decimal) -> Decimal:
     """Calculate unrealized PnL using mark price."""
-    if pos.quantity.value == Decimal("0"):
-        return Decimal("0")
+    if pos.quantity.value == Decimal(0):
+        return Decimal(0)
     return (mark_price - pos.avg_price.value) * pos.quantity.value
 
 
@@ -705,10 +703,10 @@ def test_flat_position_zero_unrealized(entry_price: Decimal, mark_price: Decimal
     )
     pos = pm.apply_trade(sell)
 
-    assert pos.quantity.value == Decimal("0")
-    assert _calc_unrealized_pnl(pos, mark_price) == Decimal("0")
-    assert _calc_unrealized_pnl(pos, entry_price) == Decimal("0")
-    assert _calc_unrealized_pnl(pos, Decimal("999999")) == Decimal("0")
+    assert pos.quantity.value == Decimal(0)
+    assert _calc_unrealized_pnl(pos, mark_price) == Decimal(0)
+    assert _calc_unrealized_pnl(pos, entry_price) == Decimal(0)
+    assert _calc_unrealized_pnl(pos, Decimal(999999)) == Decimal(0)
 
 
 # ── Average Cost Method tests ────────────────────────────────────────────────
@@ -726,8 +724,8 @@ def test_average_cost_realized_pnl(prices: list[Decimal], qtys: list[Decimal]) -
     inst = InstrumentId.equity("NSE", "RELIANCE")
 
     # Multiple buys at different prices
-    total_buy_qty = Decimal("0")
-    total_buy_value = Decimal("0")
+    total_buy_qty = Decimal(0)
+    total_buy_value = Decimal(0)
     for i, (price, qty) in enumerate(zip(prices, qtys)):
         buy = Trade(
             trade_id=f"b{i}",
@@ -756,11 +754,11 @@ def test_average_cost_realized_pnl(prices: list[Decimal], qtys: list[Decimal]) -
     pos = pm.apply_trade(sell)
 
     # Average cost method: realized PnL = (exit_price - avg_entry_price) * total_qty
-    avg_entry = total_buy_value / total_buy_qty if total_buy_qty > 0 else Decimal("0")
+    avg_entry = total_buy_value / total_buy_qty if total_buy_qty > 0 else Decimal(0)
     expected_realized = (exit_price - avg_entry) * total_buy_qty
     # Use quantize for precise Decimal comparison
     assert pos.realized_pnl.amount.quantize(Decimal("0.0000000001")) == expected_realized.quantize(Decimal("0.0000000001"))
-    assert pos.quantity.value == Decimal("0")
+    assert pos.quantity.value == Decimal(0)
 
 
 @given(
@@ -776,8 +774,8 @@ def test_average_cost_partial_close(prices: list[Decimal], qtys: list[Decimal]) 
     inst = InstrumentId.equity("NSE", "RELIANCE")
 
     # Multiple buys
-    total_buy_qty = Decimal("0")
-    total_buy_value = Decimal("0")
+    total_buy_qty = Decimal(0)
+    total_buy_value = Decimal(0)
     for i, (price, qty) in enumerate(zip(prices, qtys)):
         buy = Trade(
             trade_id=f"b{i}",
@@ -795,7 +793,7 @@ def test_average_cost_partial_close(prices: list[Decimal], qtys: list[Decimal]) 
     # Sell partial
     partial_qty = qtys[0] // 2
     if partial_qty == 0:
-        partial_qty = Decimal("1")
+        partial_qty = Decimal(1)
 
     sell = Trade(
         trade_id="sell_partial",
@@ -809,7 +807,7 @@ def test_average_cost_partial_close(prices: list[Decimal], qtys: list[Decimal]) 
     pos = pm.apply_trade(sell)
 
     # Average cost: (exit - avg_entry) * partial_qty
-    avg_entry = total_buy_value / total_buy_qty if total_buy_qty > 0 else Decimal("0")
+    avg_entry = total_buy_value / total_buy_qty if total_buy_qty > 0 else Decimal(0)
     expected_realized = (prices[-1] - avg_entry) * partial_qty
     assert pos.realized_pnl.amount.quantize(Decimal("0.0000000001")) == expected_realized.quantize(Decimal("0.0000000001"))
     assert pos.quantity.value == total_buy_qty - partial_qty
@@ -891,7 +889,7 @@ def test_zero_quantity_trade_noop(entry_price: Decimal, qty: Decimal) -> None:
         order_id=OrderId(value="o2"),
         instrument_id=inst,
         price=Price(value=entry_price),
-        quantity=Quantity(value=Decimal("0")),
+        quantity=Quantity(value=Decimal(0)),
         side=OrderSide.SELL,
         timestamp=datetime.now(UTC),
     )
@@ -954,7 +952,7 @@ def test_long_short_same_pnl_magnitude(entry_price: Decimal, exit_price: Decimal
     # Short PnL = (entry - exit) * qty = -(exit - entry) * qty
     # They have opposite signs
     assert pos_long.realized_pnl.amount == -pos_short.realized_pnl.amount
-    assert pos_long.quantity.value == pos_short.quantity.value == Decimal("0")
+    assert pos_long.quantity.value == pos_short.quantity.value == Decimal(0)
 
 
 def _paired_lists() -> st.SearchStrategy[tuple[list[Decimal], list[Decimal]]]:
@@ -1021,8 +1019,8 @@ def test_multi_instrument_independence(
     assert pos2.avg_price.value.quantize(Decimal("0.0000000001")) == (total_val2 / total_qty2).quantize(Decimal("0.0000000001"))
 
     # Realized PnL should be zero for both (no sells)
-    assert pos1.realized_pnl.amount == Decimal("0")
-    assert pos2.realized_pnl.amount == Decimal("0")
+    assert pos1.realized_pnl.amount == Decimal(0)
+    assert pos2.realized_pnl.amount == Decimal(0)
 
 
 # ── Property tests with quote-based mark price ────────────────────────────────
@@ -1043,7 +1041,7 @@ def test_mid_price_unrealized_pnl(entry_price: Decimal, bid: Decimal, ask: Decim
 
     # Ensure bid <= ask
     bid, ask = min(bid, ask), max(bid, ask)
-    mid = (bid + ask) / Decimal("2")
+    mid = (bid + ask) / Decimal(2)
 
     buy = Trade(
         trade_id="buy1", order_id=OrderId(value="o1"), instrument_id=inst,
@@ -1071,7 +1069,7 @@ class PositionWithMarkStateMachine(RuleBasedStateMachine):
         self.pm = PositionManager(self.cache)
         self.inst = InstrumentId.equity("NSE", "RELIANCE")
         self.trades: list[Trade] = []
-        self.mark_price = Decimal("100")
+        self.mark_price = Decimal(100)
 
     @initialize()
     def setup(self) -> None:
@@ -1079,7 +1077,7 @@ class PositionWithMarkStateMachine(RuleBasedStateMachine):
         self.pm = PositionManager(self.cache)
         self.inst = InstrumentId.equity("NSE", "RELIANCE")
         self.trades = []
-        self.mark_price = Decimal("100")
+        self.mark_price = Decimal(100)
 
     @rule(
         price=_decimal_price(),
@@ -1128,14 +1126,14 @@ class PositionWithMarkStateMachine(RuleBasedStateMachine):
     @invariant()
     def avg_price_zero_when_flat(self) -> None:
         pos = self.cache.get_position(self.inst)
-        if pos is not None and pos.quantity.value == Decimal("0"):
-            assert pos.avg_price.value == Decimal("0")
+        if pos is not None and pos.quantity.value == Decimal(0):
+            assert pos.avg_price.value == Decimal(0)
 
     @invariant()
     def avg_price_positive_when_open(self) -> None:
         pos = self.cache.get_position(self.inst)
-        if pos is not None and pos.quantity.value != Decimal("0"):
-            assert pos.avg_price.value > Decimal("0")
+        if pos is not None and pos.quantity.value != Decimal(0):
+            assert pos.avg_price.value > Decimal(0)
 
 
 TestPositionWithMarkProperties = PositionWithMarkStateMachine.TestCase

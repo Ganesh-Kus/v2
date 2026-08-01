@@ -104,7 +104,7 @@ def test_upstox_adapter_harness_quote_and_place_order() -> None:
         instrument_id=instrument_id,
         side=OrderSide.BUY,
         order_type=OrderType.MARKET,
-        quantity=Quantity(value=Decimal("10")),
+        quantity=Quantity(value=Decimal(10)),
         price=None,
         time_in_force=TimeInForce.DAY,
         correlation_id=CorrelationId(value=uuid4()),
@@ -112,7 +112,7 @@ def test_upstox_adapter_harness_quote_and_place_order() -> None:
     order_id = gateway.place_order(cmd)
     assert order_id.value == "UPX-ORD-99"
     funds = gateway.get_funds()
-    assert funds.balance.amount == Decimal("100000")
+    assert funds.balance.amount == Decimal(100000)
     assert any(
         c[0] == "GET" and c[1] == "https://api.upstox.com/v3/user/get-funds-and-margin"
         for c in transport.calls

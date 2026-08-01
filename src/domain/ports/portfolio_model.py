@@ -10,7 +10,6 @@ from typing import Protocol, runtime_checkable
 
 from domain.entities import Account, Position
 from domain.ports.types import BrokerSnapshot
-from domain.value_objects import InstrumentId
 
 
 @runtime_checkable

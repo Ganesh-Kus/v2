@@ -18,7 +18,6 @@ from plugins.brokers.upstox.instrument_adapter import (
     to_upstox_symbol,
 )
 
-
 # ---------------------------------------------------------------------------
 # Broker -> Canonical
 # ---------------------------------------------------------------------------
@@ -50,14 +49,14 @@ class TestToInstrumentId:
     def test_call_option(self) -> None:
         iid = to_instrument_id(
             symbol="NIFTY", exchange="NFO", instrument_type=InstrumentType.OPTION,
-            underlying="NIFTY", expiry=date(2026, 7, 30), strike=Decimal("24000"), option_type=OptionType.CALL,
+            underlying="NIFTY", expiry=date(2026, 7, 30), strike=Decimal(24000), option_type=OptionType.CALL,
         )
         assert str(iid) == "NFO:NIFTY:20260730:24000:CE"
 
     def test_put_option(self) -> None:
         iid = to_instrument_id(
             symbol="BANKNIFTY", exchange="NFO", instrument_type=InstrumentType.OPTION,
-            underlying="BANKNIFTY", expiry=date(2026, 8, 27), strike=Decimal("58000"), option_type=OptionType.PUT,
+            underlying="BANKNIFTY", expiry=date(2026, 8, 27), strike=Decimal(58000), option_type=OptionType.PUT,
         )
         assert str(iid) == "NFO:BANKNIFTY:20260827:58000:PE"
 
@@ -129,6 +128,6 @@ class TestFromInstrumentId:
 def test_full_round_trip_option() -> None:
     canonical = to_instrument_id(
         symbol="NIFTY", exchange="NFO", instrument_type=InstrumentType.OPTION,
-        underlying="NIFTY", expiry=date(2026, 7, 30), strike=Decimal("24000"), option_type=OptionType.CALL,
+        underlying="NIFTY", expiry=date(2026, 7, 30), strike=Decimal(24000), option_type=OptionType.CALL,
     )
     assert to_upstox_symbol(canonical) == "NIFTY 24000 CE 30 JUL 26"

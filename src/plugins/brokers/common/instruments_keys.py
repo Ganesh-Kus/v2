@@ -54,9 +54,9 @@ def generate_alternate_keys(
 
     if (is_option or is_future) and expiry and underlying:
         try:
-            from datetime import datetime
+            from datetime import UTC, datetime
 
-            dt = datetime.strptime(expiry[:10], "%Y-%m-%d")
+            dt = datetime.strptime(expiry[:10], "%Y-%m-%d").replace(tzinfo=UTC)
             dd = dt.strftime("%d")
             dd_strip = str(int(dd))
             mmm = dt.strftime("%b").upper()
@@ -113,7 +113,7 @@ def generate_alternate_keys(
                 keys.append(f"{und_up}{yyyy}{mmm}FUT")
                 keys.append(f"{und_up}{dd}{mmm}FUT")
                 keys.append(f"{und_up}FUT")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — best-effort alias generation; failure is non-fatal
             logger.debug("alternate_key_generation_failed: %s", exc)
 
     res: list[str] = []

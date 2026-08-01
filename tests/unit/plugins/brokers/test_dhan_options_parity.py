@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
+import uuid
 from decimal import Decimal
 from typing import Any
-import uuid
 
 import pytest
-
-from shared.errors import MappingError
 
 from domain.value_objects import InstrumentId
 from plugins.brokers.common.rate_limit import DHAN_RATE_LIMITS
@@ -17,6 +15,7 @@ from plugins.brokers.dhan.adapters.orders import DhanOrdersAdapter
 from plugins.brokers.dhan.adapters.portfolio import DhanPortfolioAdapter
 from plugins.brokers.dhan.gateway import DhanGateway
 from plugins.brokers.dhan.wire import DhanWire
+from shared.errors import MappingError
 
 
 class _FakeTransport:
@@ -134,14 +133,14 @@ class TestOptionsChain:
         chain = options_adapter.get_option_chain(nifty_index, "2026-07-30")
         assert transport.last_path == "/optionchain"
         assert chain["expiry"] == "2026-07-30"
-        assert chain["spot"] == Decimal("25000")
+        assert chain["spot"] == Decimal(25000)
         assert len(chain["strikes"]) == 1
-        assert chain["strikes"][0]["strike"] == Decimal("25000")
+        assert chain["strikes"][0]["strike"] == Decimal(25000)
 
     def test_get_option_chain_no_spot(self, transport, options_adapter, nifty_index):
         transport.set_response("/optionchain", {"data": {"oc": {}}})
         chain = options_adapter.get_option_chain(nifty_index, "2026-07-30")
-        assert chain["spot"] == Decimal("0")
+        assert chain["spot"] == Decimal(0)
         assert chain["strikes"] == []
 
 
@@ -258,7 +257,7 @@ class TestGatewayOptions:
         iid = InstrumentId.index("NSE", "NIFTY")
         result = g.option_chain(iid, "2026-07-30")
         assert result["expiry"] == "2026-07-30"
-        assert result["spot"] == Decimal("25000")
+        assert result["spot"] == Decimal(25000)
 
     def test_expired_options_data_delegates(self):
         t = _FakeTransport()
@@ -277,13 +276,13 @@ class TestGatewayAdvancedOrders:
         g = _make_gateway(t)
         # place_slice_order requires a PlaceOrderCommand and live_orders=True
         from domain.commands import PlaceOrderCommand
-        from domain.value_objects import CorrelationId, Quantity, Price
+        from domain.value_objects import CorrelationId, Price, Quantity
         with pytest.raises(RuntimeError, match="Live orders disabled"):
             g.place_slice_order(PlaceOrderCommand(
                 instrument_id=InstrumentId.equity("NSE", "RELIANCE"),
                 side="BUY", order_type="LIMIT",
-                quantity=Quantity(value=Decimal("10")),
-                price=Price(value=Decimal("2500")),
+                quantity=Quantity(value=Decimal(10)),
+                price=Price(value=Decimal(2500)),
                 time_in_force="DAY", correlation_id=CorrelationId(value=uuid.uuid4()),
             ))
 
@@ -304,12 +303,12 @@ class TestGatewayAdvancedOrders:
         t.set_response("/orders/slicing", {})
         g = _make_gateway(t, allow_live=True)
         from domain.commands import PlaceOrderCommand
-        from domain.value_objects import CorrelationId, Quantity, Price
+        from domain.value_objects import CorrelationId, Price, Quantity
         result = g.place_slice_order(PlaceOrderCommand(
             instrument_id=InstrumentId.equity("NSE", "RELIANCE"),
             side="BUY", order_type="LIMIT",
-            quantity=Quantity(value=Decimal("10")),
-            price=Price(value=Decimal("2500")),
+            quantity=Quantity(value=Decimal(10)),
+            price=Price(value=Decimal(2500)),
             time_in_force="DAY", correlation_id=CorrelationId(value=uuid.uuid4()),
         ))
         assert result is not None

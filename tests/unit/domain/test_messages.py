@@ -1,5 +1,6 @@
 """Domain messages are immutable and form a proper hierarchy."""
 
+from dataclasses import FrozenInstanceError
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import uuid4
@@ -28,6 +29,7 @@ from domain.events import (
     FeatureComputed,
     MarketDataMessage,
     Message,
+    OrderBook,
     OrderCancelled,
     OrderCommand,
     OrderFilled,
@@ -35,13 +37,12 @@ from domain.events import (
     OrderModified,
     OrderPlaced,
     OrderRejected,
-    OrderBook,
-    PortfolioMessage,
     PnLUpdated,
+    PortfolioMessage,
     PositionUpdated,
     Quote,
-    RankMessage,
     RankingUpdated,
+    RankMessage,
     ReconciliationCompleted,
     ReconciliationDrift,
     ReplayCompleted,
@@ -52,9 +53,9 @@ from domain.events import (
     RiskMessage,
     RiskRejected,
     ScanCompleted,
+    Shutdown,
     SignalGenerated,
     Startup,
-    Shutdown,
     SystemMessage,
     Tick,
     Trade,
@@ -69,6 +70,7 @@ from domain.value_objects import (
     StrategyId,
     TimeFrame,
 )
+
 
 def _ts() -> datetime:
     return datetime(2024, 6, 1, 12, 0, tzinfo=UTC)
@@ -113,7 +115,7 @@ def _component(s: str = "oms") -> ComponentId:
 class TestMessageBase:
     def test_is_frozen(self) -> None:
         msg = Message(timestamp=_ts())
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             msg.timestamp = 0  # type: ignore[misc]
 
     def test_default_fields(self) -> None:
@@ -141,7 +143,7 @@ class TestQuote:
 
     def test_frozen(self) -> None:
         q = Quote(timestamp=_ts(), instrument_id=_inst(), bid_price=_price(), ask_price=_price("101"), bid_size=_qty(), ask_size=_qty())
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             q.bid_price = _price("99")  # type: ignore[misc]
 
 
@@ -152,7 +154,7 @@ class TestTrade:
 
     def test_frozen(self) -> None:
         t = Trade(timestamp=_ts(), instrument_id=_inst(), price=_price(), size=_qty())
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             t.price = _price("99")  # type: ignore[misc]
 
 
@@ -171,7 +173,7 @@ class TestBar:
             open=_price(), high=_price("110"), low=_price("90"), close=_price("105"),
             volume=_qty("1000"), timeframe=TimeFrame(value="1m"),
         )
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             b.close = _price("0")  # type: ignore[misc]
 
 
@@ -190,7 +192,7 @@ class TestOrderBook:
             bids=((_price("99"), _qty("5")),),
             asks=((_price("101"), _qty("3")),),
         )
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             ob.bids = ()  # type: ignore[misc]
 
 
@@ -201,7 +203,7 @@ class TestTick:
 
     def test_frozen(self) -> None:
         tk = Tick(timestamp=_ts(), instrument_id=_inst(), price=_price(), size=_qty(), side=OrderSide.BUY)
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             tk.side = OrderSide.SELL  # type: ignore[misc]
 
 
@@ -224,7 +226,7 @@ class TestOrderCommand:
             order_type=OrderType.LIMIT, quantity=_qty(), price=_price(),
             time_in_force=TimeInForce.DAY,
         )
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             cmd.quantity = _qty("99")  # type: ignore[misc]
 
 
@@ -235,7 +237,7 @@ class TestOrderPlaced:
 
     def test_frozen(self) -> None:
         op = OrderPlaced(timestamp=_ts(), order_id=_order_id(), instrument_id=_inst(), side=OrderSide.BUY, quantity=_qty())
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             op.order_id = _order_id("X")  # type: ignore[misc]
 
 
@@ -252,7 +254,7 @@ class TestOrderFilled:
             timestamp=_ts(), order_id=_order_id(), instrument_id=_inst(),
             side=OrderSide.BUY, filled_qty=_qty(), avg_price=_price(),
         )
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             of.avg_price = _price("0")  # type: ignore[misc]
 
 
@@ -263,7 +265,7 @@ class TestOrderCancelled:
 
     def test_frozen(self) -> None:
         oc = OrderCancelled(timestamp=_ts(), order_id=_order_id(), reason="user")
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             oc.reason = ""  # type: ignore[misc]
 
 
@@ -274,7 +276,7 @@ class TestOrderRejected:
 
     def test_frozen(self) -> None:
         orr = OrderRejected(timestamp=_ts(), order_id=_order_id(), reason="risk", venue_code="RISK")
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             orr.venue_code = ""  # type: ignore[misc]
 
 
@@ -285,7 +287,7 @@ class TestOrderModified:
 
     def test_frozen(self) -> None:
         om = OrderModified(timestamp=_ts(), order_id=_order_id(), new_quantity=_qty("20"), new_price=_price("110"))
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             om.new_quantity = _qty("0")  # type: ignore[misc]
 
 
@@ -308,7 +310,7 @@ class TestPositionUpdated:
             quantity=_qty(), avg_price=_price(), realized_pnl=_price("0"),
             unrealized_pnl=_price("100"),
         )
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             pu.quantity = _qty("0")  # type: ignore[misc]
 
 
@@ -319,7 +321,7 @@ class TestAccountUpdated:
 
     def test_frozen(self) -> None:
         au = AccountUpdated(timestamp=_ts(), account_id=_account(), balance=_price("100000"), margin=_price("50000"), equity=_price("150000"))
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             au.balance = _price("0")  # type: ignore[misc]
 
 
@@ -330,7 +332,7 @@ class TestPnLUpdated:
 
     def test_frozen(self) -> None:
         pnl = PnLUpdated(timestamp=_ts(), account_id=_account(), realized=_price("500"), unrealized=_price("200"), total=_price("700"))
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             pnl.total = _price("0")  # type: ignore[misc]
 
 
@@ -345,7 +347,7 @@ class TestRiskCheckEvent:
 
     def test_frozen(self) -> None:
         rcr = RiskCheckEvent(timestamp=_ts(), approved=True, reason="", max_quantity=_qty("100"), max_notional=_price("1000000"))
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             rcr.approved = False  # type: ignore[misc]
 
 
@@ -356,7 +358,7 @@ class TestRiskCheckResultDTO:
 
     def test_dto_frozen(self) -> None:
         rcr = RiskCheckResult(approved=True, reason="", max_quantity=_qty("100"), max_notional=_price("1000000"))
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             rcr.approved = False  # type: ignore[misc]
 
 
@@ -367,7 +369,7 @@ class TestRiskRejected:
 
     def test_frozen(self) -> None:
         rr = RiskRejected(timestamp=_ts(), order_id=_order_id(), reason="limit_exceeded", correlation_id=_cid())
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             rr.reason = ""  # type: ignore[misc]
 
 
@@ -378,7 +380,7 @@ class TestRiskAlert:
 
     def test_frozen(self) -> None:
         ra = RiskAlert(timestamp=_ts(), level=RiskLevel.WARNING, reason="high_exposure", instrument_id=_inst())
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             ra.level = RiskLevel.INFO  # type: ignore[misc]
 
 
@@ -389,7 +391,7 @@ class TestAutoFlattenOrder:
 
     def test_frozen(self) -> None:
         af = AutoFlattenOrder(timestamp=_ts(), instrument_id=_inst(), reason="risk_breach")
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             af.reason = ""  # type: ignore[misc]
 
 
@@ -404,7 +406,7 @@ class TestStartup:
 
     def test_frozen(self) -> None:
         s = Startup(timestamp=_ts(), environment=Environment.LIVE, broker_id=BrokerId.DHAN, config_hash="abc123")
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             s.environment = Environment.BACKTEST  # type: ignore[misc]
 
 
@@ -415,7 +417,7 @@ class TestShutdown:
 
     def test_frozen(self) -> None:
         s = Shutdown(timestamp=_ts(), reason="user_initiated")
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             s.reason = ""  # type: ignore[misc]
 
 
@@ -432,7 +434,7 @@ class TestComponentHealth:
             timestamp=_ts(), component_id=_component(), state=ComponentState.RUNNING,
             metrics={"latency_ms": 1.5},
         )
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             ch.state = ComponentState.ERROR  # type: ignore[misc]
 
 
@@ -443,7 +445,7 @@ class TestReconciliationDrift:
 
     def test_frozen(self) -> None:
         rd = ReconciliationDrift(timestamp=_ts(), drift_items=["qty_mismatch"], severity=DriftSeverity.HIGH)
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             rd.severity = DriftSeverity.LOW  # type: ignore[misc]
 
 
@@ -454,7 +456,7 @@ class TestReconciliationCompleted:
 
     def test_frozen(self) -> None:
         rc = ReconciliationCompleted(timestamp=_ts(), items_healed=5, duration_ms=120)
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             rc.items_healed = 0  # type: ignore[misc]
 
 
@@ -465,7 +467,7 @@ class TestBrokerDisconnected:
 
     def test_frozen(self) -> None:
         bd = BrokerDisconnected(timestamp=_ts(), broker_id=BrokerId.DHAN, reason="timeout")
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             bd.reason = ""  # type: ignore[misc]
 
 
@@ -476,7 +478,7 @@ class TestBrokerReconnected:
 
     def test_frozen(self) -> None:
         br = BrokerReconnected(timestamp=_ts(), broker_id=BrokerId.DHAN)
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             br.broker_id = BrokerId.PAPER  # type: ignore[misc]
 
 
@@ -487,7 +489,7 @@ class TestReplayStarted:
 
     def test_frozen(self) -> None:
         rs = ReplayStarted(timestamp=_ts(), session_id="sess-1", start_ts=datetime(2024, 6, 1, 12, 0, 1, tzinfo=UTC), end_ts=datetime(2024, 6, 1, 12, 0, 2, tzinfo=UTC))
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             rs.session_id = ""  # type: ignore[misc]
 
 
@@ -498,7 +500,7 @@ class TestReplayCompleted:
 
     def test_frozen(self) -> None:
         rc = ReplayCompleted(timestamp=_ts(), session_id="sess-1", events_replayed=500, duration_ms=300)
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             rc.events_replayed = 0  # type: ignore[misc]
 
 
@@ -515,7 +517,7 @@ class TestFeatureComputed:
             timestamp=_ts(), instrument_id=_inst(), feature_name="rsi_14",
             value=_price("65.3"), feature_timestamp=datetime(2024, 6, 1, 12, 0, 1, tzinfo=UTC),
         )
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             fc.feature_name = ""  # type: ignore[misc]
 
 
@@ -536,7 +538,7 @@ class TestSignalGenerated:
             timestamp=_ts(), instrument_id=_inst(), direction=SignalDirection.BUY,
             strength=_price("0.85"), scanner_id="scanner-1",
         )
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             sg.direction = SignalDirection.SELL  # type: ignore[misc]
 
 
@@ -547,7 +549,7 @@ class TestScanCompleted:
 
     def test_frozen(self) -> None:
         sc = ScanCompleted(timestamp=_ts(), scanner_id="scanner-1", signal_count=5, universe_size=100)
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             sc.signal_count = 0  # type: ignore[misc]
 
 
@@ -562,7 +564,7 @@ class TestBacktestCompleted:
         bt = BacktestCompleted(
             timestamp=_ts(), strategy_id=_strategy(), metrics={"sharpe": 1.5}, trade_count=42,
         )
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             bt.trade_count = 0  # type: ignore[misc]
 
 
@@ -573,7 +575,7 @@ class TestRankingUpdated:
 
     def test_frozen(self) -> None:
         ru = RankingUpdated(timestamp=_ts(), universe="india_large", rankings=["RELIANCE", "TCS"])
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             ru.universe = ""  # type: ignore[misc]
 
 

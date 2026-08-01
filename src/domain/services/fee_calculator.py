@@ -11,7 +11,7 @@ from domain.enums import OrderSide
 _STT_DELIVERY_SELL = Decimal("0.001")  # 0.1% on delivery sell only
 _STT_INTRADAY_SELL = Decimal("0.00025")  # 0.025% on intraday sell only
 _BROKERAGE_RATE = Decimal("0.0003")  # 0.03%
-_BROKERAGE_CAP = Decimal("20")  # Rs 20 per order cap
+_BROKERAGE_CAP = Decimal(20)  # Rs 20 per order cap
 _EXCHANGE_RATE = Decimal("0.0000345")  # 0.00345% NSE txn charges
 _GST_RATE = Decimal("0.18")  # 18% on (brokerage + exchange)
 
@@ -45,7 +45,7 @@ class FeeCalculator:
     ) -> FeeBreakdown:
         turnover = price * quantity
         stt = (
-            Decimal("0")
+            Decimal(0)
             if side is OrderSide.BUY
             else _q2(turnover * _STT_DELIVERY_SELL)
         )
@@ -60,7 +60,7 @@ class FeeCalculator:
     ) -> FeeBreakdown:
         turnover = price * quantity
         stt = (
-            Decimal("0")
+            Decimal(0)
             if side is OrderSide.BUY
             else _q2(turnover * _STT_INTRADAY_SELL)
         )

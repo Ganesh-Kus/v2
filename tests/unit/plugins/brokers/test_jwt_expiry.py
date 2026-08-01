@@ -16,7 +16,6 @@ from plugins.brokers.common.jwt_expiry import JwtExpiry
 from plugins.brokers.dhan.auth import _token_usable
 from plugins.brokers.upstox.auth import _access_token_usable
 
-
 # A valid JWT with exp in the past -> unusable
 _PAST_JWT = (
     "eyJhbGciOiJIUzI1NiJ9."

@@ -24,7 +24,6 @@ from plugins.brokers.dhan.extensions import (
     DhanForeverOrderExtension,
     DhanSuperOrderExtension,
 )
-from plugins.brokers.dhan.adapters.depth_feed import DhanDepthFeedAdapter
 
 DHAN_CAPABILITIES = BrokerCapabilities(
     supports_market_order=True,

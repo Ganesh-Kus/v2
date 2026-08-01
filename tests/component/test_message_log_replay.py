@@ -42,7 +42,7 @@ def test_sqlite_round_trip_reconstructs_typed_domain_event(tmp_path: Path) -> No
         order_id=OrderId(value="ord-1"),
         instrument_id=InstrumentId.equity("NSE", "RELIANCE"),
         side=OrderSide.BUY,
-        quantity=Quantity(value=Decimal("100")),
+        quantity=Quantity(value=Decimal(100)),
     )
 
     log.append(event)
@@ -54,7 +54,7 @@ def test_sqlite_round_trip_reconstructs_typed_domain_event(tmp_path: Path) -> No
     assert isinstance(replayed.source, ComponentId)
     assert isinstance(replayed.instrument_id, InstrumentId)
     assert isinstance(replayed.quantity, Quantity)
-    assert replayed.quantity.value == Decimal("100")
+    assert replayed.quantity.value == Decimal(100)
 
 
 def test_read_filters_by_timestamp_window() -> None:
@@ -85,10 +85,10 @@ def test_factory_attaches_log_when_persistent_log_enabled() -> None:
     cfg = load_config(config_dir, profile="live")
     assert cfg.components.message_bus.persistent_log is True
     rt = RuntimeFactory.build(cfg)
-    assert rt.bus._message_log is not None  # noqa: SLF001
-    rt.bus._message_log.clear()  # noqa: SLF001 - clear persisted state from prior runs
+    assert rt.bus._message_log is not None
+    rt.bus._message_log.clear()
     rt.bus.publish(LoggedEvent("logged"))
-    got = list(rt.bus._message_log.read())  # noqa: SLF001
+    got = list(rt.bus._message_log.read())
     assert len(got) == 1
     assert got[0].name == "logged"
     assert got[0].timestamp == LoggedEvent("logged").timestamp

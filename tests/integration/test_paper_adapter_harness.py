@@ -31,19 +31,19 @@ _INSTR = InstrumentId.parse("NSE:RELIANCE")
 def _seed_quote(gateway: PaperGateway) -> Quote:
     quote = Quote(
         instrument_id=_INSTR,
-        bid=Price(value=Decimal("2499")),
-        ask=Price(value=Decimal("2501")),
-        bid_size=Quantity(value=Decimal("100")),
-        ask_size=Quantity(value=Decimal("100")),
+        bid=Price(value=Decimal(2499)),
+        ask=Price(value=Decimal(2501)),
+        bid_size=Quantity(value=Decimal(100)),
+        ask_size=Quantity(value=Decimal(100)),
         timestamp=datetime.now(UTC),
     )
-    gateway.connection.set_quote(_INSTR, Decimal("2499"), Decimal("2501"))
+    gateway.connection.set_quote(_INSTR, Decimal(2499), Decimal(2501))
     return quote
 
 
 @pytest.fixture
 def gateway() -> PaperGateway:
-    gw = PaperGateway(starting_cash=Money(amount=Decimal("1_000_000"), currency="INR"))
+    gw = PaperGateway(starting_cash=Money(amount=Decimal(1_000_000), currency="INR"))
     gw.connect()
     _seed_quote(gw)
     yield gw
@@ -66,13 +66,13 @@ def test_harness_connect_quote_place_positions_funds_mass_status(gateway: PaperG
     _seed_quote(gateway)
 
     quote = harness.test_get_quote(_INSTR)
-    assert quote.bid.value == Decimal("2499")
+    assert quote.bid.value == Decimal(2499)
 
     cmd = PlaceOrderCommand(
         instrument_id=_INSTR,
         side=OrderSide.BUY,
         order_type=OrderType.MARKET,
-        quantity=Quantity(value=Decimal("10")),
+        quantity=Quantity(value=Decimal(10)),
         price=None,
         time_in_force=TimeInForce.DAY,
         correlation_id=CorrelationId(value=uuid4()),
@@ -82,12 +82,12 @@ def test_harness_connect_quote_place_positions_funds_mass_status(gateway: PaperG
     positions = harness.test_get_positions()
     assert len(positions) == 1
     assert positions[0].instrument_id == _INSTR
-    assert positions[0].quantity.value == Decimal("10")
+    assert positions[0].quantity.value == Decimal(10)
     # market fill at mid (2499+2501)/2 = 2500
-    assert positions[0].avg_price.value == Decimal("2500")
+    assert positions[0].avg_price.value == Decimal(2500)
 
     funds = harness.test_get_funds()
-    assert funds.balance.amount == Decimal("1_000_000") - Decimal("2500") * Decimal("10")
+    assert funds.balance.amount == Decimal(1_000_000) - Decimal(2500) * Decimal(10)
 
     snap = harness.test_mass_status()
     orders = getattr(snap, "orders", None) or snap["orders"]
@@ -102,14 +102,14 @@ def test_place_limit_fills_at_limit_price(gateway: PaperGateway) -> None:
         instrument_id=_INSTR,
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
-        quantity=Quantity(value=Decimal("2")),
-        price=Price(value=Decimal("2490")),
+        quantity=Quantity(value=Decimal(2)),
+        price=Price(value=Decimal(2490)),
         time_in_force=TimeInForce.DAY,
         correlation_id=CorrelationId(value=uuid4()),
     )
     gateway.place_order(cmd)
     pos = gateway.get_positions()[0]
-    assert pos.avg_price.value == Decimal("2490")
+    assert pos.avg_price.value == Decimal(2490)
 
 
 def test_cancel_rejects_filled_order(gateway: PaperGateway) -> None:
@@ -117,7 +117,7 @@ def test_cancel_rejects_filled_order(gateway: PaperGateway) -> None:
         instrument_id=_INSTR,
         side=OrderSide.BUY,
         order_type=OrderType.MARKET,
-        quantity=Quantity(value=Decimal("1")),
+        quantity=Quantity(value=Decimal(1)),
         price=None,
         time_in_force=TimeInForce.DAY,
         correlation_id=CorrelationId(value=uuid4()),
@@ -137,10 +137,10 @@ def test_wire_roundtrip_identity() -> None:
     wire = PaperWire()
     quote = Quote(
         instrument_id=_INSTR,
-        bid=Price(value=Decimal("10")),
-        ask=Price(value=Decimal("11")),
-        bid_size=Quantity(value=Decimal("1")),
-        ask_size=Quantity(value=Decimal("1")),
+        bid=Price(value=Decimal(10)),
+        ask=Price(value=Decimal(11)),
+        bid_size=Quantity(value=Decimal(1)),
+        ask_size=Quantity(value=Decimal(1)),
         timestamp=datetime.now(UTC),
     )
     assert wire.to_quote(quote) is quote
@@ -151,7 +151,7 @@ def test_wire_roundtrip_identity() -> None:
         instrument_id=_INSTR,
         side=OrderSide.BUY,
         order_type=OrderType.MARKET,
-        quantity=Quantity(value=Decimal("1")),
+        quantity=Quantity(value=Decimal(1)),
         price=None,
         time_in_force=TimeInForce.DAY,
         status=OrderStatus.FILLED,

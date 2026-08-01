@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
 from uuid import uuid4
 
-from hypothesis import given, settings, strategies as st
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
+from domain.entities import _LEGAL, Order
 from domain.enums import OrderSide, OrderStatus, OrderType, TimeInForce
-from domain.entities import Order, _LEGAL
 from domain.value_objects import CorrelationId, InstrumentId, OrderId, Price, Quantity
 
 

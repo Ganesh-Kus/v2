@@ -1,14 +1,13 @@
 """Risk DTOs — RiskContext snapshot + RiskCheckResult (re-exported from domain)."""
 
 from __future__ import annotations
-from dataclasses import dataclass
 
+from dataclasses import dataclass
 from decimal import Decimal
 
 from domain.entities import Position
 from domain.events import RiskCheckResult
 from domain.value_objects import InstrumentId
-
 
 __all__ = ["RiskCheckResult", "RiskContext"]
 

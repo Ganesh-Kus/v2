@@ -80,7 +80,7 @@ def _command(**overrides: Any) -> PlaceOrderCommand:
         "instrument_id": InstrumentId.equity("NSE", "RELIANCE"),
         "side": OrderSide.BUY,
         "order_type": OrderType.LIMIT,
-        "quantity": Quantity(value=Decimal("10")),
+        "quantity": Quantity(value=Decimal(10)),
         "price": Price(value=Decimal("2500.0")),
         "time_in_force": TimeInForce.DAY,
         "correlation_id": CorrelationId(value=uuid4()),

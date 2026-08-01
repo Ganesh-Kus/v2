@@ -19,7 +19,8 @@ from uuid import uuid4
 
 from domain.commands import PlaceOrderCommand
 from domain.enums import OrderSide, OrderType, ProductType, TimeInForce
-from domain.value_objects import CorrelationId, InstrumentId, OrderId, Price, Quantity
+from domain.value_objects import CorrelationId, InstrumentId, Price, Quantity
+from plugins.brokers.upstox.config import UpstoxConfig
 from plugins.brokers.upstox.extensions import (
     UpstoxCommonExtensions,
     UpstoxDepth20Extension,
@@ -27,7 +28,6 @@ from plugins.brokers.upstox.extensions import (
     UpstoxForeverOrderExtension,
 )
 from plugins.brokers.upstox.gateway import UpstoxGateway
-from plugins.brokers.upstox.config import UpstoxConfig
 
 
 def _make_gateway() -> UpstoxGateway:
@@ -54,8 +54,8 @@ def _make_command() -> PlaceOrderCommand:
         instrument_id=InstrumentId.equity("NSE", "RELIANCE"),
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
-        quantity=Quantity(value=Decimal("100")),
-        price=Price(value=Decimal("2800")),
+        quantity=Quantity(value=Decimal(100)),
+        price=Price(value=Decimal(2800)),
         time_in_force=TimeInForce.DAY,
         product_type=ProductType.INTRADAY,
         correlation_id=CorrelationId(value=uuid4()),

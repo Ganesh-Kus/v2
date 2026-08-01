@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from domain.commands import PlaceOrderCommand
 from domain.enums import OrderSide, OrderType, ProductType, TimeInForce
-from domain.value_objects import CorrelationId, InstrumentId, OrderId, Price, Quantity
+from domain.value_objects import CorrelationId, InstrumentId, Price, Quantity
 from plugins.brokers.dhan.wire import DhanWire
 
 
@@ -21,8 +21,8 @@ def _make_command(**overrides: Any) -> PlaceOrderCommand:
         "instrument_id": InstrumentId.equity("NSE", "RELIANCE"),
         "side": OrderSide.BUY,
         "order_type": OrderType.LIMIT,
-        "quantity": Quantity(value=Decimal("100")),
-        "price": Price(value=Decimal("2800")),
+        "quantity": Quantity(value=Decimal(100)),
+        "price": Price(value=Decimal(2800)),
         "time_in_force": TimeInForce.DAY,
         "product_type": ProductType.INTRADAY,
         "correlation_id": CorrelationId(value=uuid4()),

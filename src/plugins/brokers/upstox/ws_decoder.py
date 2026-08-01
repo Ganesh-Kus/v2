@@ -21,7 +21,7 @@ since v2's ``MarketDepth``/portfolio code needs both.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from plugins.brokers.upstox.proto import MarketDataFeed_pb2 as pb
@@ -37,7 +37,7 @@ def parse_feed_response(raw: bytes) -> dict[str, dict[str, Any]]:
     response = pb.FeedResponse()
     try:
         response.ParseFromString(raw)
-    except Exception:
+    except Exception:  # noqa: BLE001 — unparseable frame ⇒ skip; must not crash the WS connection
         return {}
 
     ts_iso = _epoch_ms_to_iso(response.currentTs) if response.currentTs else None
@@ -59,7 +59,7 @@ def parse_feed_response(raw: bytes) -> dict[str, dict[str, Any]]:
 
 
 def _epoch_ms_to_iso(epoch_ms: int) -> str:
-    return datetime.fromtimestamp(epoch_ms / 1000, tz=timezone.utc).isoformat()
+    return datetime.fromtimestamp(epoch_ms / 1000, tz=UTC).isoformat()
 
 
 def _shape_depth_rows(bid_ask_quotes: Any) -> dict[str, list[dict[str, Any]]]:

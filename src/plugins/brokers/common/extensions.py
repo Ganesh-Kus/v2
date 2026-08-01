@@ -20,8 +20,9 @@ NSE-only — see ``BaseDepthExtension`` below.)
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Callable, ClassVar, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 
 from domain.entities import MarketDepth
 from domain.value_objects import InstrumentId
@@ -89,7 +90,7 @@ class BaseDepthExtension:
     _broker_name: ClassVar[str] = ""
     _levels: ClassVar[int] = 0
 
-    _streaming: "_DepthStreamingAdapter | None" = field(default=None, repr=False)
+    _streaming: _DepthStreamingAdapter | None = field(default=None, repr=False)
 
     @property
     def name(self) -> str:

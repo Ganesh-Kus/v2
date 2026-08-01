@@ -1,15 +1,14 @@
 """Property-based tests for Order FSM transitions using Hypothesis."""
 
 from decimal import Decimal
-from uuid import uuid4
 
-from hypothesis import given, strategies as st
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
-from domain.enums import OrderStatus, OrderSide, OrderType, TimeInForce
 from domain.entities import Order
+from domain.enums import OrderSide, OrderStatus, OrderType, TimeInForce
 from domain.value_objects import CorrelationId, InstrumentId, OrderId, Price, Quantity
-
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Hypothesis strategies for generating valid domain objects
@@ -298,7 +297,6 @@ class TestOrderFSMInvariants:
     def test_no_cycles_in_transition_graph(self) -> None:
         """The transition graph has no cycles (it's a DAG)."""
         # This is verified by checking no state can reach itself via any path
-        visited = set()
 
         def has_cycle(state: OrderStatus, path: set[OrderStatus]) -> bool:
             if state in path:

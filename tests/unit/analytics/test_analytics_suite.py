@@ -62,7 +62,7 @@ def test_options_intrinsic_and_bs():
 
 def test_futures_basis():
     assert basis(105.0, 100.0) == 5.0
-    assert basis(Decimal("105"), Decimal("100")) == Decimal("5")
+    assert basis(Decimal(105), Decimal(100)) == Decimal(5)
 
 
 def test_realized_vol():

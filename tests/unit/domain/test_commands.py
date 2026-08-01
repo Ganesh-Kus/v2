@@ -1,5 +1,6 @@
 """Commands: PlaceOrderCommand requires correlation_id."""
 
+from dataclasses import FrozenInstanceError
 from decimal import Decimal
 from uuid import uuid4
 
@@ -16,7 +17,7 @@ def test_place_order_requires_correlation_id() -> None:
             instrument_id=InstrumentId.parse("NSE:RELIANCE"),
             side=OrderSide.BUY,
             order_type=OrderType.MARKET,
-            quantity=Quantity(value=Decimal("1")),
+            quantity=Quantity(value=Decimal(1)),
             price=None,
             time_in_force=TimeInForce.DAY,
         )
@@ -28,8 +29,8 @@ def test_place_order_rejects_none_correlation_id() -> None:
             instrument_id=InstrumentId.parse("NSE:RELIANCE"),
             side=OrderSide.BUY,
             order_type=OrderType.LIMIT,
-            quantity=Quantity(value=Decimal("1")),
-            price=Price(value=Decimal("100")),
+            quantity=Quantity(value=Decimal(1)),
+            price=Price(value=Decimal(100)),
             time_in_force=TimeInForce.DAY,
             correlation_id=None,  # type: ignore[arg-type]
         )
@@ -40,23 +41,23 @@ def test_place_order_with_correlation_id() -> None:
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
-        quantity=Quantity(value=Decimal("10")),
-        price=Price(value=Decimal("2500")),
+        quantity=Quantity(value=Decimal(10)),
+        price=Price(value=Decimal(2500)),
         time_in_force=TimeInForce.DAY,
         correlation_id=CorrelationId(value=uuid4()),
     )
-    with pytest.raises(Exception):
-        cmd.quantity = Quantity(value=Decimal("1"))  # type: ignore[misc]
+    with pytest.raises(FrozenInstanceError):
+        cmd.quantity = Quantity(value=Decimal(1))  # type: ignore[misc]
 
 
 def test_cancel_and_modify_frozen() -> None:
     cancel = CancelOrderCommand(order_id=OrderId(value="o1"), reason="user")
     modify = ModifyOrderCommand(
         order_id=OrderId(value="o1"),
-        new_quantity=Quantity(value=Decimal("5")),
-        new_price=Price(value=Decimal("2490")),
+        new_quantity=Quantity(value=Decimal(5)),
+        new_price=Price(value=Decimal(2490)),
     )
-    with pytest.raises(Exception):
+    with pytest.raises(FrozenInstanceError):
         cancel.reason = "x"  # type: ignore[misc]
-    with pytest.raises(Exception):
-        modify.new_price = Price(value=Decimal("1"))  # type: ignore[misc]
+    with pytest.raises(FrozenInstanceError):
+        modify.new_price = Price(value=Decimal(1))  # type: ignore[misc]

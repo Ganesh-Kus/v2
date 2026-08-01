@@ -6,7 +6,6 @@ import json
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-
 from domain.value_objects import InstrumentId
 from plugins.brokers.common.ws_reconnect import ReconnectConfig
 from plugins.brokers.upstox.adapters.streaming import UpstoxStreamingAdapter

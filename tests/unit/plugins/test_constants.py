@@ -33,11 +33,11 @@ def test_default_currency() -> None:
 
 
 def test_paper_starting_cash() -> None:
-    assert PAPER_STARTING_CASH == Decimal("1000000")
+    assert PAPER_STARTING_CASH == Decimal(1000000)
 
 
 def test_default_fill_price() -> None:
-    assert DEFAULT_FILL_PRICE == Decimal("100")
+    assert DEFAULT_FILL_PRICE == Decimal(100)
 
 
 def test_rate_reduction_factor() -> None:

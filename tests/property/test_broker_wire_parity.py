@@ -9,8 +9,8 @@ from __future__ import annotations
 from decimal import Decimal
 from uuid import uuid4
 
-import hypothesis
-from hypothesis import given, settings, strategies as st
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from domain.commands import PlaceOrderCommand
 from domain.enums import OrderSide, OrderType, TimeInForce
@@ -62,8 +62,8 @@ def test_both_wires_from_place_command_succeeds(side, otype, tif):
         instrument_id=INSTRUMENT,
         side=side,
         order_type=otype,
-        quantity=Quantity(value=Decimal("100")),
-        price=Price(value=Decimal("100")),
+        quantity=Quantity(value=Decimal(100)),
+        price=Price(value=Decimal(100)),
         time_in_force=tif,
         product_type=None,
         correlation_id=CorrelationId(value=uuid4()),

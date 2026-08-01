@@ -21,18 +21,18 @@ class PaperPortfolioAdapter:
 
     def get_funds(self) -> Account:
         cash = self._conn.cash
-        mtm = Decimal("0")
+        mtm = Decimal(0)
         for pos in self._conn.positions.values():
             quote = self._conn.quotes.get(pos.instrument_id)
             if quote is None:
                 mark = pos.avg_price.value
             else:
-                mark = (quote.bid.value + quote.ask.value) / Decimal("2")
+                mark = (quote.bid.value + quote.ask.value) / Decimal(2)
             mtm += mark * pos.quantity.value
         equity = Money(amount=cash.amount + mtm, currency=cash.currency)
         return Account(
             account_id=self._conn.account_id(),
             balance=cash,
-            margin=Money(amount=Decimal("0"), currency=cash.currency),
+            margin=Money(amount=Decimal(0), currency=cash.currency),
             equity=equity,
         )

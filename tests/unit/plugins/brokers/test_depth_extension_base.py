@@ -10,7 +10,7 @@ UpstoxDepth200Extension case here.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -39,9 +39,9 @@ class _FakeStreaming:
         self.calls.append((instrument_id, on_depth, levels))
         return MarketDepth(
             instrument_id=instrument_id,
-            bids=(DepthLevel(price=Price(value=Decimal("1")), quantity=Quantity(value=Decimal("1"))),),
+            bids=(DepthLevel(price=Price(value=Decimal(1)), quantity=Quantity(value=Decimal(1))),),
             asks=(),
-            timestamp=datetime.now(),
+            timestamp=datetime.now(UTC),
         )
 
 

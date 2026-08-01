@@ -23,4 +23,4 @@ class EventBus(Protocol):
 MessageBusPort = EventBus
 EventBusPort = EventBus
 
-__all__ = ["EventBus", "MessageBusPort", "EventBusPort"]
+__all__ = ["EventBus", "EventBusPort", "MessageBusPort"]

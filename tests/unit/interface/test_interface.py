@@ -5,7 +5,6 @@ Tests FastAPI health, CLI structure, and TUI render.
 
 from __future__ import annotations
 
-
 # ── FastAPI health endpoint ──────────────────────────────────────────
 
 
@@ -13,16 +12,18 @@ class TestHealthAPI:
     """Health endpoint contract."""
 
     def test_health_live_returns_200(self) -> None:
-        from interface.api.health import create_app
         from fastapi.testclient import TestClient
+
+        from interface.api.health import create_app
 
         app = create_app()
         resp = TestClient(app).get("/health/live")
         assert resp.status_code == 200
 
     def test_health_live_returns_status_ok(self) -> None:
-        from interface.api.health import create_app
         from fastapi.testclient import TestClient
+
+        from interface.api.health import create_app
 
         app = create_app()
         resp = TestClient(app).get("/health/live")
@@ -30,16 +31,18 @@ class TestHealthAPI:
         assert body["status"] == "ok"
 
     def test_health_ready_returns_200(self) -> None:
-        from interface.api.health import create_app
         from fastapi.testclient import TestClient
+
+        from interface.api.health import create_app
 
         app = create_app()
         resp = TestClient(app).get("/health/ready")
         assert resp.status_code == 200
 
     def test_health_ready_returns_status_ok(self) -> None:
-        from interface.api.health import create_app
         from fastapi.testclient import TestClient
+
+        from interface.api.health import create_app
 
         app = create_app()
         resp = TestClient(app).get("/health/ready")

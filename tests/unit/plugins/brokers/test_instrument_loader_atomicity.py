@@ -15,7 +15,6 @@ from plugins.brokers.common.instruments import InMemoryInstrumentResolver
 from plugins.brokers.dhan.adapters.instruments import DhanInstrumentAdapter
 from plugins.brokers.upstox.adapters.instruments import UpstoxInstrumentAdapter
 
-
 # ---------------------------------------------------------------------------
 # Resolver-level: atomic swap + duplicate detection
 # ---------------------------------------------------------------------------

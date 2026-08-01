@@ -38,8 +38,7 @@ def boot(runtime: Runtime) -> Runtime:
         if load is not None:
             try:
                 load()
-            except Exception as exc:
-                # ponytail: instrument master CDN often flaky; auth+funds is the connect gate
+            except Exception as exc:  # noqa: BLE001 — CDN often flaky; auth+funds is the connect gate
                 _log.warning("load_instruments failed (continuing): %s", exc)
 
     runtime.lifecycle.initialize_all()

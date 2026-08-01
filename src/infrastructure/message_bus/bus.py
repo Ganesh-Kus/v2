@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import asyncio
 from collections import defaultdict, deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any, Callable
+from typing import Any
 
 from infrastructure.message_bus.log import MessageLog
 from infrastructure.observability.metrics import metrics
@@ -94,7 +95,7 @@ class MessageBus:
         try:
             sub.handler(message)
             self.metrics.messages_delivered += 1
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — handler failures route to the dead-letter queue
             self.metrics.messages_failed += 1
             self.metrics.dlq_count += 1
             self.dead_letters.append(
@@ -109,7 +110,6 @@ class MessageBus:
         """Run the message bus (for async consumers)."""
         self._stopped = False
         # In a real implementation, this would process messages from a queue
-        pass
 
     def stop(self) -> None:
         """Stop the message bus."""

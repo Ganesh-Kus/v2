@@ -98,7 +98,7 @@ class UpstoxConnection(ConnectionLiveness):
         try:
             self._tokens.ensure_token(rejected_token=rejected_token)
             return True
-        except Exception:
+        except Exception:  # noqa: BLE001 — refresh failure ⇒ caller re-raises the original auth error
             return False
 
     def connect(self) -> None:
@@ -130,7 +130,7 @@ class UpstoxConnection(ConnectionLiveness):
                     raise
             self._authenticated = True
             return True
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — surface auth failure via return code + stored error
             self._last_auth_error = exc
             self._authenticated = False
             return False

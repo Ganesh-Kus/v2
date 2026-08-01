@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
 
 try:
     from prometheus_client import Counter, Gauge, Histogram, Summary
@@ -88,10 +87,10 @@ class _NoOpMetric:
     def observe(self, amount: float, **labels) -> None:
         pass
 
-    def labels(self, **kwargs) -> "_NoOpMetric":
+    def labels(self, **kwargs) -> _NoOpMetric:
         return self
 
-    def __call__(self, *args, **kwargs) -> "_NoOpMetric":
+    def __call__(self, *args, **kwargs) -> _NoOpMetric:
         return self
 
 
@@ -130,19 +129,19 @@ class _MetricWrapper:
         return self._metric.labels(**kwargs)
 
 
-def _counter(name: str, documentation: str, labelnames: list[str] = None) -> Counter:
+def _counter(name: str, documentation: str, labelnames: list[str] | None = None) -> Counter:
     if not PROMETHEUS_AVAILABLE:
         return _NoOpMetric()
     return _MetricWrapper(Counter(name, documentation, labelnames or []))
 
 
-def _gauge(name: str, documentation: str, labelnames: list[str] = None) -> Gauge:
+def _gauge(name: str, documentation: str, labelnames: list[str] | None = None) -> Gauge:
     if not PROMETHEUS_AVAILABLE:
         return _NoOpMetric()
     return _MetricWrapper(Gauge(name, documentation, labelnames or []))
 
 
-def _histogram(name: str, documentation: str, labelnames: list[str] = None) -> Histogram:
+def _histogram(name: str, documentation: str, labelnames: list[str] | None = None) -> Histogram:
     if not PROMETHEUS_AVAILABLE:
         return _NoOpMetric()
     return _MetricWrapper(Histogram(name, documentation, labelnames or []))

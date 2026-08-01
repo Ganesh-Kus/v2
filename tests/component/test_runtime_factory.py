@@ -2,24 +2,24 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from decimal import Decimal
+from pathlib import Path
 from uuid import uuid4
 
 from application.execution import ExecutionEngine
 from application.execution.fill_sources import BrokerFillSource
+from config.loader import load_config
+from config.schema import Environment
 from domain.commands import PlaceOrderCommand
 from domain.enums import OrderSide, OrderStatus, OrderType, TimeInForce
 from domain.value_objects import CorrelationId, InstrumentId, Price, Quantity
-from config.loader import load_config
-from config.schema import Environment
-from runtime.builder import RuntimeBuilder
-from runtime.factory import RuntimeFactory
-from runtime.runtime import Runtime
 from infrastructure.observability.execution import (
     OpenTelemetryExecutionTracing,
     PrometheusExecutionMetrics,
 )
+from runtime.builder import RuntimeBuilder
+from runtime.factory import RuntimeFactory
+from runtime.runtime import Runtime
 
 _CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
 
@@ -94,8 +94,8 @@ def test_reusing_builder_cannot_keep_live_engine_in_paper_mode() -> None:
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
-        quantity=Quantity(value=Decimal("1")),
-        price=Price(value=Decimal("100")),
+        quantity=Quantity(value=Decimal(1)),
+        price=Price(value=Decimal(100)),
         time_in_force=TimeInForce.DAY,
         correlation_id=CorrelationId(value=uuid4()),
     )
@@ -119,8 +119,8 @@ def test_paper_builder_replaces_injected_live_fill_source_before_engine_wiring()
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
-        quantity=Quantity(value=Decimal("1")),
-        price=Price(value=Decimal("100")),
+        quantity=Quantity(value=Decimal(1)),
+        price=Price(value=Decimal(100)),
         time_in_force=TimeInForce.DAY,
         correlation_id=CorrelationId(value=uuid4()),
     )

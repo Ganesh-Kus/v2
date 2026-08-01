@@ -4,16 +4,15 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
-from decimal import Decimal
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from domain.entities import Bar, MarketDepth, Quote
 from domain.value_objects import InstrumentId, Price, Quantity, TimeFrame
-from plugins.brokers.common.market_data import BaseMarketDataAdapter, build_bar, parse_datetime, parse_decimal
+from plugins.brokers.common.market_data import (
+    BaseMarketDataAdapter,
+    parse_decimal,
+)
 from plugins.brokers.dhan.wire import DhanWire
-
-if TYPE_CHECKING:
-    from plugins.brokers.common.transport import BaseTransport
 
 logger = logging.getLogger(__name__)
 
@@ -231,7 +230,7 @@ class DhanMarketDataAdapter(BaseMarketDataAdapter[DhanWire]):
             return {}
         native = self._transport.post("/marketfeed/ltp", json=segment_map)
         result: dict[InstrumentId, Price] = {}
-        for _seg, sids in native.get("data", {}).items():
+        for sids in native.get("data", {}).values():
             for sid_str, info in sids.items():
                 iid = id_map.get(sid_str)
                 if iid:
@@ -254,7 +253,7 @@ class DhanMarketDataAdapter(BaseMarketDataAdapter[DhanWire]):
             return {}
         native = self._transport.post("/marketfeed/quote", json=segment_map)
         result: dict[InstrumentId, Quote] = {}
-        for _seg, sids in native.get("data", {}).items():
+        for sids in native.get("data", {}).values():
             for sid_str, info in sids.items():
                 iid = id_map.get(sid_str)
                 if iid:

@@ -5,8 +5,8 @@ from uuid import uuid4
 
 import pytest
 
-from domain.enums import OrderSide, OrderStatus, OrderType, TimeInForce
 from domain.entities import Order
+from domain.enums import OrderSide, OrderStatus, OrderType, TimeInForce
 from domain.value_objects import CorrelationId, InstrumentId, OrderId, Price, Quantity
 
 
@@ -16,8 +16,8 @@ def _order(status: OrderStatus = OrderStatus.PENDING) -> Order:
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
-        quantity=Quantity(value=Decimal("10")),
-        price=Price(value=Decimal("2500")),
+        quantity=Quantity(value=Decimal(10)),
+        price=Price(value=Decimal(2500)),
         time_in_force=TimeInForce.DAY,
         status=status,
         correlation_id=CorrelationId(value=uuid4()),

@@ -23,7 +23,7 @@ class RiskManager:
                 reason = self._kill_reason or "kill switch active"
                 return RiskCheckResult(approved=False, reason=f"Kill switch: {reason}")
             return self._engine.check(command, context)
-        except Exception as exc:  # fail closed — deny on any check failure
+        except Exception as exc:  # noqa: BLE001 — fail closed: deny on any check failure
             return RiskCheckResult(approved=False, reason=f"risk check failed: {exc}")
 
     def activate_kill_switch(self, reason: str = "") -> None:

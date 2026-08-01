@@ -80,6 +80,7 @@ def test_dhan_adapter_harness_quote_and_place_order() -> None:
         {
             ("POST", "/marketfeed/quote"): _quote_fixture(),
             ("POST", "/orders"): _place_ack_fixture(),
+            ("GET", "/orders/DHAN-ORD-42"): _place_ack_fixture(),
             ("GET", "/orders"): {"data": []},
             ("GET", "/positions"): {"data": []},
             ("GET", "/fundlimit"): {"data": {"availabelBalance": 500000}},
@@ -108,14 +109,14 @@ def test_dhan_adapter_harness_quote_and_place_order() -> None:
         instrument_id=instrument_id,
         side=OrderSide.BUY,
         order_type=OrderType.MARKET,
-        quantity=Quantity(value=Decimal("10")),
+        quantity=Quantity(value=Decimal(10)),
         price=None,
         time_in_force=TimeInForce.DAY,
         correlation_id=CorrelationId(value=uuid4()),
     )
     order_id = harness.test_place_fill(cmd)
     assert order_id.value == "DHAN-ORD-42"
-    assert gateway.get_funds().balance.amount == Decimal("500000")
+    assert gateway.get_funds().balance.amount == Decimal(500000)
     order = gateway.get_order(order_id)
     assert order.status.name == "SUBMITTED"
 

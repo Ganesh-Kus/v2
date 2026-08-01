@@ -23,7 +23,6 @@ from domain.value_objects import (
     Quantity,
 )
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -129,10 +128,10 @@ class TestTradingCache:
         cache = TradingCache()
         pos = Position(
             instrument_id=_iid(),
-            quantity=Quantity(value=Decimal("10")),
-            avg_price=Price(value=Decimal("100")),
-            realized_pnl=Money(amount=Decimal("0"), currency="INR"),
-            unrealized_pnl=Money(amount=Decimal("0"), currency="INR"),
+            quantity=Quantity(value=Decimal(10)),
+            avg_price=Price(value=Decimal(100)),
+            realized_pnl=Money(amount=Decimal(0), currency="INR"),
+            unrealized_pnl=Money(amount=Decimal(0), currency="INR"),
         )
         cache.set_position(pos)
         assert cache.get_position(_iid()) is pos
@@ -141,10 +140,10 @@ class TestTradingCache:
         cache = TradingCache()
         pos = Position(
             instrument_id=_iid(),
-            quantity=Quantity(value=Decimal("5")),
-            avg_price=Price(value=Decimal("200")),
-            realized_pnl=Money(amount=Decimal("0"), currency="INR"),
-            unrealized_pnl=Money(amount=Decimal("0"), currency="INR"),
+            quantity=Quantity(value=Decimal(5)),
+            avg_price=Price(value=Decimal(200)),
+            realized_pnl=Money(amount=Decimal(0), currency="INR"),
+            unrealized_pnl=Money(amount=Decimal(0), currency="INR"),
         )
         cache.set_position(pos)
         assert cache.get_position("NSE:RELIANCE") is pos
@@ -153,10 +152,10 @@ class TestTradingCache:
         cache = TradingCache()
         quote = Quote(
             instrument_id=_iid(),
-            bid=Price(value=Decimal("99")),
-            ask=Price(value=Decimal("101")),
-            bid_size=Quantity(value=Decimal("5")),
-            ask_size=Quantity(value=Decimal("3")),
+            bid=Price(value=Decimal(99)),
+            ask=Price(value=Decimal(101)),
+            bid_size=Quantity(value=Decimal(5)),
+            ask_size=Quantity(value=Decimal(3)),
             timestamp=datetime(2024, 1, 2, tzinfo=UTC),
         )
         cache.set_quote(quote)
@@ -198,7 +197,7 @@ class TestOrderManager:
         assert cache.get_order(_oid()).status is OrderStatus.SUBMITTED
 
     def test_apply_submitted_returns_new_order_instance(self) -> None:
-        om, cache = _order_manager()
+        om, _ = _order_manager()
         original = _create_order(om)
         submitted = om.apply_submitted(_oid())
         assert submitted is not original
@@ -208,22 +207,22 @@ class TestOrderManager:
         om, cache = _order_manager()
         _create_order(om, qty=10)
         om.apply_submitted(_oid())
-        om.apply_fill(_oid(), filled_qty=Quantity(value=Decimal("5")))
+        om.apply_fill(_oid(), filled_qty=Quantity(value=Decimal(5)))
         partial = cache.get_order(_oid())
         assert partial.status is OrderStatus.PARTIALLY_FILLED
-        assert partial.filled_quantity.value == Decimal("5")
+        assert partial.filled_quantity.value == Decimal(5)
 
-        om.apply_fill(_oid(), filled_qty=Quantity(value=Decimal("5")))
+        om.apply_fill(_oid(), filled_qty=Quantity(value=Decimal(5)))
         filled = cache.get_order(_oid())
         assert filled.status is OrderStatus.FILLED
-        assert filled.filled_quantity.value == Decimal("10")
+        assert filled.filled_quantity.value == Decimal(10)
 
     def test_fill_raises_when_qty_exceeds_order(self) -> None:
         om, _ = _order_manager()
         _create_order(om, qty=5)
         om.apply_submitted(_oid())
         with pytest.raises(ValueError, match="exceeds order qty"):
-            om.apply_fill(_oid(), filled_qty=Quantity(value=Decimal("6")))
+            om.apply_fill(_oid(), filled_qty=Quantity(value=Decimal(6)))
 
     def test_illegal_transition_pending_to_cancelled(self) -> None:
         om, _ = _order_manager()
@@ -235,7 +234,7 @@ class TestOrderManager:
         om, _ = _order_manager()
         _create_order(om)
         with pytest.raises(ValueError, match="illegal transition"):
-            om.apply_fill(_oid(), filled_qty=Quantity(value=Decimal("10")))
+            om.apply_fill(_oid(), filled_qty=Quantity(value=Decimal(10)))
 
     @pytest.mark.parametrize(
         "method_name,target_status",
@@ -259,7 +258,7 @@ class TestOrderManager:
         om, cache = _order_manager()
         _create_order(om, qty=10)
         om.apply_submitted(_oid())
-        om.apply_fill(_oid(), filled_qty=Quantity(value=Decimal("3")))
+        om.apply_fill(_oid(), filled_qty=Quantity(value=Decimal(3)))
         assert cache.get_order(_oid()).status is OrderStatus.PARTIALLY_FILLED
         om.apply_cancel(_oid())
         assert cache.get_order(_oid()).status is OrderStatus.CANCELLED
@@ -273,7 +272,7 @@ class TestOrderManager:
         om, _ = _order_manager()
         _create_order(om, qty=1)
         om.apply_submitted(_oid())
-        om.apply_fill(_oid(), filled_qty=Quantity(value=Decimal("1")))
+        om.apply_fill(_oid(), filled_qty=Quantity(value=Decimal(1)))
         with pytest.raises(ValueError, match="illegal transition"):
             om.apply_cancel(_oid())
 
@@ -286,9 +285,9 @@ class TestPositionManager:
     def test_buy_creates_position_with_correct_qty_and_avg(self) -> None:
         pm, cache = _position_manager()
         pos = pm.apply_trade(_buy_trade())
-        assert pos.quantity.value == Decimal("10")
-        assert pos.avg_price.value == Decimal("100")
-        assert pos.realized_pnl.amount == Decimal("0")
+        assert pos.quantity.value == Decimal(10)
+        assert pos.avg_price.value == Decimal(100)
+        assert pos.realized_pnl.amount == Decimal(0)
         assert cache.get_position(_iid()) is pos
 
     def test_second_buy_increases_qty_and_updates_avg(self) -> None:
@@ -299,39 +298,39 @@ class TestPositionManager:
                 trade_id="t3",
                 order_id=OrderId(value="o3"),
                 instrument_id=_iid(),
-                price=Price(value=Decimal("120")),
-                quantity=Quantity(value=Decimal("5")),
+                price=Price(value=Decimal(120)),
+                quantity=Quantity(value=Decimal(5)),
                 side=OrderSide.BUY,
                 timestamp=datetime(2024, 1, 3, tzinfo=UTC),
             )
         )
         # 10@100 + 5@120 → avg = (1000+600)/15 = 106.666...
-        assert pos.quantity.value == Decimal("15")
+        assert pos.quantity.value == Decimal(15)
         assert float(pos.avg_price.value) == pytest.approx(106.666666, rel=1e-4)
 
     def test_sell_reduces_position_and_realizes_pnl(self) -> None:
         pm, _ = _position_manager()
         pm.apply_trade(_buy_trade(price=100, qty=10))
         pos = pm.apply_trade(_sell_trade(price=110, qty=4))
-        assert pos.quantity.value == Decimal("6")
-        assert pos.avg_price.value == Decimal("100")
-        assert pos.realized_pnl == Money(amount=Decimal("40"), currency="INR")
+        assert pos.quantity.value == Decimal(6)
+        assert pos.avg_price.value == Decimal(100)
+        assert pos.realized_pnl == Money(amount=Decimal(40), currency="INR")
 
     def test_sell_entire_position_closes_to_zero(self) -> None:
         pm, _ = _position_manager()
         pm.apply_trade(_buy_trade(price=100, qty=10))
         pos = pm.apply_trade(_sell_trade(price=120, qty=10))
-        assert pos.quantity.value == Decimal("0")
-        assert pos.avg_price.value == Decimal("0")
-        assert pos.realized_pnl == Money(amount=Decimal("200"), currency="INR")
+        assert pos.quantity.value == Decimal(0)
+        assert pos.avg_price.value == Decimal(0)
+        assert pos.realized_pnl == Money(amount=Decimal(200), currency="INR")
 
     def test_flip_from_long_to_short(self) -> None:
         pm, _ = _position_manager()
         pm.apply_trade(_buy_trade(price=100, qty=5))
         pos = pm.apply_trade(_sell_trade(price=110, qty=10))
-        assert pos.quantity.value == Decimal("-5")
-        assert pos.avg_price.value == Decimal("110")
-        assert pos.realized_pnl == Money(amount=Decimal("50"), currency="INR")
+        assert pos.quantity.value == Decimal(-5)
+        assert pos.avg_price.value == Decimal(110)
+        assert pos.realized_pnl == Money(amount=Decimal(50), currency="INR")
 
     def test_sell_short_then_buy_back(self) -> None:
         pm, _ = _position_manager()
@@ -340,8 +339,8 @@ class TestPositionManager:
                 trade_id="t1",
                 order_id=OrderId(value="o1"),
                 instrument_id=_iid(),
-                price=Price(value=Decimal("110")),
-                quantity=Quantity(value=Decimal("5")),
+                price=Price(value=Decimal(110)),
+                quantity=Quantity(value=Decimal(5)),
                 side=OrderSide.SELL,
                 timestamp=datetime(2024, 1, 2, tzinfo=UTC),
             )
@@ -351,14 +350,14 @@ class TestPositionManager:
                 trade_id="t2",
                 order_id=OrderId(value="o2"),
                 instrument_id=_iid(),
-                price=Price(value=Decimal("105")),
-                quantity=Quantity(value=Decimal("3")),
+                price=Price(value=Decimal(105)),
+                quantity=Quantity(value=Decimal(3)),
                 side=OrderSide.BUY,
                 timestamp=datetime(2024, 1, 2, 10, tzinfo=UTC),
             )
         )
-        assert pos.quantity.value == Decimal("-2")
-        assert pos.realized_pnl == Money(amount=Decimal("15"), currency="INR")
+        assert pos.quantity.value == Decimal(-2)
+        assert pos.realized_pnl == Money(amount=Decimal(15), currency="INR")
 
     def test_flip_from_short_to_long(self) -> None:
         pm, _ = _position_manager()
@@ -367,8 +366,8 @@ class TestPositionManager:
                 trade_id="t1",
                 order_id=OrderId(value="o1"),
                 instrument_id=_iid(),
-                price=Price(value=Decimal("110")),
-                quantity=Quantity(value=Decimal("5")),
+                price=Price(value=Decimal(110)),
+                quantity=Quantity(value=Decimal(5)),
                 side=OrderSide.SELL,
                 timestamp=datetime(2024, 1, 2, tzinfo=UTC),
             )
@@ -378,15 +377,15 @@ class TestPositionManager:
                 trade_id="t2",
                 order_id=OrderId(value="o2"),
                 instrument_id=_iid(),
-                price=Price(value=Decimal("100")),
-                quantity=Quantity(value=Decimal("10")),
+                price=Price(value=Decimal(100)),
+                quantity=Quantity(value=Decimal(10)),
                 side=OrderSide.BUY,
                 timestamp=datetime(2024, 1, 2, 10, tzinfo=UTC),
             )
         )
-        assert pos.quantity.value == Decimal("5")
-        assert pos.avg_price.value == Decimal("100")
-        assert pos.realized_pnl == Money(amount=Decimal("50"), currency="INR")
+        assert pos.quantity.value == Decimal(5)
+        assert pos.avg_price.value == Decimal(100)
+        assert pos.realized_pnl == Money(amount=Decimal(50), currency="INR")
 
     def test_multiple_instruments_tracked_separately(self) -> None:
         pm, _ = _position_manager()
@@ -394,8 +393,8 @@ class TestPositionManager:
         pm.apply_trade(_buy_trade(sym="TCS", price=200, qty=5))
         r = pm._cache.get_position(_iid("RELIANCE"))
         t = pm._cache.get_position(_iid("TCS"))
-        assert r.quantity.value == Decimal("10")
-        assert t.quantity.value == Decimal("5")
+        assert r.quantity.value == Decimal(10)
+        assert t.quantity.value == Decimal(5)
 
 
 # ===========================================================================

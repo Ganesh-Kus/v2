@@ -10,10 +10,11 @@ Shared patterns extracted from Upstox/Dhan/Paper adapters:
 
 from __future__ import annotations
 
+import logging
 from abc import ABC, abstractmethod
-from datetime import datetime
-from decimal import Decimal
-from typing import TYPE_CHECKING, Any, Generic, TypeVar
+from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
+from typing import TYPE_CHECKING, Any
 
 from domain.entities import Bar, MarketDepth, Quote
 from domain.value_objects import InstrumentId, Price, Quantity, TimeFrame
@@ -23,10 +24,10 @@ from plugins.brokers.common.wire import BaseWireAdapter
 if TYPE_CHECKING:
     from plugins.brokers.common.transport import BaseTransport
 
-WireT = TypeVar("WireT", bound=BaseWireAdapter)
+logger = logging.getLogger(__name__)
 
 
-class BaseMarketDataAdapter(ABC, Generic[WireT]):
+class BaseMarketDataAdapter[WireT: BaseWireAdapter](ABC):
     """Base class for broker market data adapters.
 
     Subclasses must implement:
@@ -129,8 +130,8 @@ class BaseMarketDataAdapter(ABC, Generic[WireT]):
         for iid in instrument_ids:
             try:
                 result[iid] = self.get_ltp(iid)
-            except Exception:
-                pass  # Skip failed instruments
+            except Exception as exc:  # noqa: BLE001 — skip failed instruments in batch
+                logger.debug("batch_ltp_skip: %s (%s)", iid, exc)
         return result
 
     def get_batch_quote(self, instrument_ids: list[InstrumentId]) -> dict[InstrumentId, Quote]:
@@ -139,8 +140,8 @@ class BaseMarketDataAdapter(ABC, Generic[WireT]):
         for iid in instrument_ids:
             try:
                 result[iid] = self.get_quote(iid)
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001 — skip failed instruments in batch
+                logger.debug("batch_quote_skip: %s (%s)", iid, exc)
         return result
 
 
@@ -153,7 +154,7 @@ def parse_decimal(value: Any, default: str = "0") -> Decimal:
         return value
     try:
         return Decimal(str(value))
-    except (ValueError, TypeError, Decimal.InvalidOperation):
+    except (ValueError, TypeError, InvalidOperation):
         return Decimal(default)
 
 
@@ -170,7 +171,7 @@ def parse_datetime(value: Any) -> datetime | None:
     except (ValueError, TypeError):
         try:
             # Try unix timestamp
-            return datetime.fromtimestamp(int(value))
+            return datetime.fromtimestamp(int(value), tz=UTC)
         except (ValueError, TypeError, OSError):
             return None
 

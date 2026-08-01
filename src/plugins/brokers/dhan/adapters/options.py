@@ -108,7 +108,7 @@ class DhanOptionsAdapter:
             spot = Decimal(str(data.get("last_price", 0)))
             oc = data.get("oc", {})
         else:
-            spot = Decimal("0")
+            spot = Decimal(0)
             oc = {}
 
         strikes = []

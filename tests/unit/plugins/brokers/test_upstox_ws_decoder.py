@@ -16,8 +16,8 @@ from pathlib import Path
 import pytest
 
 from domain.value_objects import InstrumentId
-from plugins.brokers.upstox.ws_decoder import parse_feed_response
 from plugins.brokers.upstox.wire import UpstoxWire
+from plugins.brokers.upstox.ws_decoder import parse_feed_response
 
 FIXTURE_DIR = Path(__file__).resolve().parents[3] / "fixtures" / "upstox_ws"
 

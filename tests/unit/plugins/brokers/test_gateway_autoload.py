@@ -54,7 +54,7 @@ class _FakeConnection:
         self.load_instruments_calls += 1
 
     def get_ltp(self, instrument_id: InstrumentId) -> Price:
-        return Price(value=Decimal("0"))
+        return Price(value=Decimal(0))
 
     def place_order(self, command: PlaceOrderCommand) -> OrderId:
         return OrderId(value="ORD1")
@@ -90,7 +90,7 @@ def _sample_order_cmd() -> PlaceOrderCommand:
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         side=OrderSide.BUY,
         order_type=OrderType.MARKET,
-        quantity=Quantity(value=Decimal("1")),
+        quantity=Quantity(value=Decimal(1)),
         price=None,
         time_in_force=TimeInForce.DAY,
         correlation_id=CorrelationId(value=uuid4()),

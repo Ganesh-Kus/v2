@@ -5,8 +5,8 @@ from enum import StrEnum
 from domain.enums import (
     AssetClass,
     BrokerId,
-    Currency,
     ComponentState,
+    Currency,
     DriftSeverity,
     Environment,
     ExchangeId,
@@ -20,7 +20,6 @@ from domain.enums import (
     SignalDirection,
     TimeInForce,
 )
-
 
 # ── Membership tests ──────────────────────────────────────────────
 

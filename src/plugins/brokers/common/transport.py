@@ -127,7 +127,7 @@ class RequestsClient:
                     payload = {"error": exc.response.text or str(exc)}
                 return exc.response.status_code, payload
             return 500, {"error": str(exc)}
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — last-resort: map unknown client failure to HTTP 500
             return 500, {"error": str(exc)}
 
 

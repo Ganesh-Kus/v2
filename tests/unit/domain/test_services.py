@@ -4,18 +4,17 @@ from decimal import Decimal
 
 import pytest
 
+from domain.entities import Instrument
 from domain.enums import (
     AssetClass,
     ExchangeId,
     InstrumentType,
     OrderSide,
 )
-from domain.entities import Instrument
 from domain.services.fee_calculator import FeeCalculator
 from domain.services.instrument_registry import InstrumentRegistry
 from domain.services.pricing import PricingService
 from domain.value_objects import InstrumentId
-
 
 # ---------------------------------------------------------------------------
 # FeeCalculator — Indian equity delivery
@@ -26,18 +25,18 @@ class TestDeliveryFees:
         """STT on delivery BUY is 0%."""
         fees = FeeCalculator.equity_delivery(
             side=OrderSide.BUY,
-            price=Decimal("2500"),
-            quantity=Decimal("10"),
+            price=Decimal(2500),
+            quantity=Decimal(10),
         )
-        assert fees.stt == Decimal("0")
+        assert fees.stt == Decimal(0)
 
     def test_delivery_sell_stt_is_01_percent(self) -> None:
         """STT on delivery SELL is 0.1% of turnover."""
         # turnover = 2500 * 10 = 25000 → STT = 25.00
         fees = FeeCalculator.equity_delivery(
             side=OrderSide.SELL,
-            price=Decimal("2500"),
-            quantity=Decimal("10"),
+            price=Decimal(2500),
+            quantity=Decimal(10),
         )
         assert fees.stt == Decimal("25.00")
 
@@ -46,8 +45,8 @@ class TestDeliveryFees:
         # 25000 * 0.0003 = 7.50
         fees = FeeCalculator.equity_delivery(
             side=OrderSide.BUY,
-            price=Decimal("2500"),
-            quantity=Decimal("10"),
+            price=Decimal(2500),
+            quantity=Decimal(10),
         )
         assert fees.brokerage == Decimal("7.50")
 
@@ -56,8 +55,8 @@ class TestDeliveryFees:
         # turnover = 100000 → 0.03% = 30 → capped to 20
         fees = FeeCalculator.equity_delivery(
             side=OrderSide.BUY,
-            price=Decimal("1000"),
-            quantity=Decimal("100"),
+            price=Decimal(1000),
+            quantity=Decimal(100),
         )
         assert fees.brokerage == Decimal("20.00")
 
@@ -71,18 +70,18 @@ class TestIntradayFees:
         """STT on intraday BUY is 0%."""
         fees = FeeCalculator.equity_intraday(
             side=OrderSide.BUY,
-            price=Decimal("2500"),
-            quantity=Decimal("10"),
+            price=Decimal(2500),
+            quantity=Decimal(10),
         )
-        assert fees.stt == Decimal("0")
+        assert fees.stt == Decimal(0)
 
     def test_intraday_sell_stt_is_0025_percent(self) -> None:
         """STT on intraday SELL is 0.025% of turnover."""
         # turnover = 25000 → STT = 6.25
         fees = FeeCalculator.equity_intraday(
             side=OrderSide.SELL,
-            price=Decimal("2500"),
-            quantity=Decimal("10"),
+            price=Decimal(2500),
+            quantity=Decimal(10),
         )
         assert fees.stt == Decimal("6.25")
 
@@ -95,8 +94,8 @@ class TestTotalFees:
     def test_total_is_sum_of_components(self) -> None:
         fees = FeeCalculator.equity_delivery(
             side=OrderSide.SELL,
-            price=Decimal("2500"),
-            quantity=Decimal("10"),
+            price=Decimal(2500),
+            quantity=Decimal(10),
         )
         assert fees.total == fees.stt + fees.brokerage + fees.exchange + fees.gst
 
@@ -104,8 +103,8 @@ class TestTotalFees:
         """GST = 18% on (brokerage + exchange charges)."""
         fees = FeeCalculator.equity_delivery(
             side=OrderSide.SELL,
-            price=Decimal("2500"),
-            quantity=Decimal("10"),
+            price=Decimal(2500),
+            quantity=Decimal(10),
         )
         expected_gst = ((fees.brokerage + fees.exchange) * Decimal("0.18")).quantize(
             Decimal("0.01")
@@ -115,10 +114,10 @@ class TestTotalFees:
     def test_exchange_charge_is_nonzero(self) -> None:
         fees = FeeCalculator.equity_delivery(
             side=OrderSide.BUY,
-            price=Decimal("2500"),
-            quantity=Decimal("10"),
+            price=Decimal(2500),
+            quantity=Decimal(10),
         )
-        assert fees.exchange > Decimal("0")
+        assert fees.exchange > Decimal(0)
 
 
 # ---------------------------------------------------------------------------
@@ -127,11 +126,11 @@ class TestTotalFees:
 
 class TestPricingService:
     def test_vwap(self) -> None:
-        prices = [Decimal("100"), Decimal("102"), Decimal("104")]
-        quantities = [Decimal("10"), Decimal("20"), Decimal("30")]
+        prices = [Decimal(100), Decimal(102), Decimal(104)]
+        quantities = [Decimal(10), Decimal(20), Decimal(30)]
         result = PricingService.vwap(prices, quantities)
         # (100*10 + 102*20 + 104*30) / (10+20+30) = (1000+2040+3120)/60 = 6160/60
-        expected = (Decimal("100") * Decimal("10") + Decimal("102") * Decimal("20") + Decimal("104") * Decimal("30")) / (Decimal("10") + Decimal("20") + Decimal("30"))
+        expected = (Decimal(100) * Decimal(10) + Decimal(102) * Decimal(20) + Decimal(104) * Decimal(30)) / (Decimal(10) + Decimal(20) + Decimal(30))
         assert result == expected
 
     def test_vwap_empty_raises(self) -> None:
@@ -141,18 +140,18 @@ class TestPricingService:
     def test_slippage_bps(self) -> None:
         """Slippage in basis points between expected and fill price."""
         result = PricingService.slippage_bps(
-            expected_price=Decimal("100"),
+            expected_price=Decimal(100),
             fill_price=Decimal("100.50"),
         )
         # 0.50 / 100 * 10000 = 50 bps
-        assert result == Decimal("50")
+        assert result == Decimal(50)
 
     def test_slippage_bps_zero(self) -> None:
         result = PricingService.slippage_bps(
-            expected_price=Decimal("100"),
-            fill_price=Decimal("100"),
+            expected_price=Decimal(100),
+            fill_price=Decimal(100),
         )
-        assert result == Decimal("0")
+        assert result == Decimal(0)
 
 
 # ---------------------------------------------------------------------------

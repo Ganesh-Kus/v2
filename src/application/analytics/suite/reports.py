@@ -30,10 +30,8 @@ def max_drawdown(equity: list[float]) -> float:
     peak = equity[0]
     worst = 0.0
     for v in equity:
-        if v > peak:
-            peak = v
+        peak = max(peak, v)
         if peak > 0:
             dd = (peak - v) / peak
-            if dd > worst:
-                worst = dd
+            worst = max(worst, dd)
     return worst

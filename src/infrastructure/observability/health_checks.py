@@ -79,7 +79,7 @@ class ClockHealthCheck:
     def check(self) -> ComponentHealth:
         try:
             self._clock.now()
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — any clock failure flips the health state to ERROR
             return ComponentHealth(component_id="clock", state=ComponentState.ERROR, last_error=str(exc))
         return ComponentHealth(component_id="clock", state=ComponentState.RUNNING)
 

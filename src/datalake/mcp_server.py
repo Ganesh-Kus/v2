@@ -14,7 +14,8 @@ from datalake.catalog import DataCatalog
 def _parse_ts(value: str | datetime) -> datetime:
     if isinstance(value, datetime):
         return value
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    # Python 3.11+ fromisoformat() parses the "Z" suffix natively.
+    return datetime.fromisoformat(value)
 
 
 class DatalakeMcpServer:

@@ -53,8 +53,8 @@ class PaperConnection(ConnectionLiveness):
             instrument_id=instrument_id,
             bid=Price(value=bid),
             ask=Price(value=ask),
-            bid_size=Quantity(value=Decimal("100")),
-            ask_size=Quantity(value=Decimal("100")),
+            bid_size=Quantity(value=Decimal(100)),
+            ask_size=Quantity(value=Decimal(100)),
             timestamp=datetime.now(UTC),
         )
 

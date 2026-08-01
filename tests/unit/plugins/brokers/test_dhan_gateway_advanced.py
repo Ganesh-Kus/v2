@@ -9,8 +9,8 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 from domain.value_objects import InstrumentId
-from plugins.brokers.dhan.gateway import DhanGateway
 from plugins.brokers.dhan.config import DhanConfig
+from plugins.brokers.dhan.gateway import DhanGateway
 
 
 def _make_gateway() -> DhanGateway:
@@ -189,16 +189,6 @@ def test_margin_calculator_delegates():
     result = gateway.margin_calculator(body={})
     gateway.connection.portfolio.get_margin_requirement.assert_called_once_with({})
     assert result is not None
-
-
-def test_get_trade_history_delegates():
-    iid = InstrumentId.equity("NSE", "RELIANCE")
-    gateway = _make_gateway()
-    result = gateway.get_trade_history(instrument_id=iid, from_date="2026-07-01", to_date="2026-07-25")
-    gateway.connection.orders.get_trade_history.assert_called_once_with(
-        iid, from_date="2026-07-01", to_date="2026-07-25"
-    )
-    assert isinstance(result, list)
 
 
 def test_ledger_delegates():

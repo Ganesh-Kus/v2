@@ -12,7 +12,8 @@ from uuid import uuid4
 
 from domain.commands import PlaceOrderCommand
 from domain.enums import OrderSide, OrderType, ProductType, TimeInForce
-from domain.value_objects import CorrelationId, InstrumentId, OrderId, Price, Quantity
+from domain.value_objects import CorrelationId, InstrumentId, Price, Quantity
+from plugins.brokers.dhan.config import DhanConfig
 from plugins.brokers.dhan.extensions import (
     DhanCommonExtensions,
     DhanDepth20Extension,
@@ -21,7 +22,6 @@ from plugins.brokers.dhan.extensions import (
     DhanSuperOrderExtension,
 )
 from plugins.brokers.dhan.gateway import DhanGateway
-from plugins.brokers.dhan.config import DhanConfig
 
 
 def _make_gateway() -> DhanGateway:
@@ -51,8 +51,8 @@ def _make_command() -> PlaceOrderCommand:
         instrument_id=InstrumentId.equity("NSE", "RELIANCE"),
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
-        quantity=Quantity(value=Decimal("100")),
-        price=Price(value=Decimal("2800")),
+        quantity=Quantity(value=Decimal(100)),
+        price=Price(value=Decimal(2800)),
         time_in_force=TimeInForce.DAY,
         product_type=ProductType.INTRADAY,
         correlation_id=CorrelationId(value=uuid4()),

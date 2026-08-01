@@ -21,7 +21,7 @@ def _bar(close: str = "2500") -> Bar:
         high=c,
         low=c,
         close=c,
-        volume=Quantity(value=Decimal("10")),
+        volume=Quantity(value=Decimal(10)),
         timeframe=TimeFrame(value="1d"),
         timestamp=datetime(2024, 6, 1, tzinfo=UTC),
     )
@@ -33,7 +33,7 @@ def test_strategy_receives_bar_and_publishes_order_command() -> None:
     bus.subscribe(PlaceOrderCommand, commands.append)
 
     engine = StrategyEngine(bus=bus)
-    engine.register(BuyAndHold(bus=bus, quantity=Quantity(value=Decimal("1"))))
+    engine.register(BuyAndHold(bus=bus, quantity=Quantity(value=Decimal(1))))
     engine.on_bar(_bar())
 
     assert len(commands) == 1

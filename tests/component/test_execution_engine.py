@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import threading
 from dataclasses import replace
 from decimal import Decimal
-import threading
 from uuid import uuid4
 
 from application.execution import ExecutionEngine, InMemoryOrderStore
@@ -22,7 +22,7 @@ def _cmd(cid: CorrelationId | None = None, qty: str = "10") -> PlaceOrderCommand
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
         quantity=Quantity(value=Decimal(qty)),
-        price=Price(value=Decimal("2500")),
+        price=Price(value=Decimal(2500)),
         time_in_force=TimeInForce.DAY,
         correlation_id=cid or CorrelationId(value=uuid4()),
     )

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -25,7 +25,7 @@ class PaperMarketDataAdapter:
 
     def get_ltp(self, instrument_id: InstrumentId) -> Price:
         quote = self.get_quote(instrument_id)
-        return Price(value=(quote.bid.value + quote.ask.value) / Decimal("2"))
+        return Price(value=(quote.bid.value + quote.ask.value) / Decimal(2))
 
     def get_depth(self, instrument_id: InstrumentId) -> MarketDepth:
         quote = self.get_quote(instrument_id)
@@ -33,7 +33,7 @@ class PaperMarketDataAdapter:
             instrument_id=instrument_id,
             bids=(DepthLevel(price=quote.bid, quantity=quote.bid_size),),
             asks=(DepthLevel(price=quote.ask, quantity=quote.ask_size),),
-            timestamp=datetime.now(),
+            timestamp=datetime.now(UTC),
         )
 
     def get_history(

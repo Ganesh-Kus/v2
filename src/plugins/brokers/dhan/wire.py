@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from collections.abc import Mapping
+from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any, Mapping
-from uuid import UUID, uuid5, NAMESPACE_URL
+from typing import Any
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from domain.commands import PlaceOrderCommand
 from domain.entities import Account, MarketDepth, Order, Position, Quote
@@ -191,8 +192,8 @@ class DhanWire:
         depth = row.get("depth", {}) or {}
         buys = depth.get("buy") or []
         sells = depth.get("sell") or []
-        bid = Decimal(str(buys[0]["price"])) if buys else Decimal("0")
-        ask = Decimal(str(sells[0]["price"])) if sells else Decimal("0")
+        bid = Decimal(str(buys[0]["price"])) if buys else Decimal(0)
+        ask = Decimal(str(sells[0]["price"])) if sells else Decimal(0)
         bid_size = int(buys[0].get("quantity", 0)) if buys else 0
         ask_size = int(sells[0].get("quantity", 0)) if sells else 0
         return normalize_quote(
@@ -250,7 +251,7 @@ class DhanWire:
             instrument_id=instrument_id,
             bids=bids,
             asks=asks,
-            timestamp=datetime.now(timezone.utc),
+            timestamp=datetime.now(UTC),
         )
 
     def from_place_command(self, command: PlaceOrderCommand) -> dict[str, Any]:

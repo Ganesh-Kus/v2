@@ -7,9 +7,8 @@ from uuid import uuid4
 
 import pytest
 
-from domain.value_objects import CorrelationId
 from domain.ports.types import OrderResult
-from domain.value_objects import OrderId
+from domain.value_objects import CorrelationId, OrderId
 from infrastructure.idempotency import IdempotencyGuard, IdempotencyResult, IdempotencyStatus
 
 

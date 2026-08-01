@@ -6,22 +6,21 @@ produce identical order sequences, fills, positions, and PnL.
 
 from __future__ import annotations
 
-from datetime import datetime, UTC
 from decimal import Decimal
 from uuid import uuid4
 
 import pytest
 
-from application.execution.execution_engine import ExecutionEngine, _TradingCacheStore
+from application.execution.execution_engine import ExecutionEngine
 from application.execution.fill_sources import (
     BrokerFillSource,
     PaperFillSource,
     ReplayFillSource,
     SimulatedFillSource,
 )
-from application.execution.protocols import FillSource, IdempotencyGuard, OrderStore, RiskManager
 from application.execution.order_store import InMemoryOrderStore
-from application.oms.trading_cache import TradingCache
+from application.execution.protocols import FillSource
+from application.risk.context import RiskCheckResult, RiskContext
 from application.risk.risk_manager import RiskManager as RiskManagerImpl
 from application.risk.rules import (
     DailyLossRule,
@@ -30,14 +29,13 @@ from application.risk.rules import (
     OrderSizeRule,
     PositionLimitRule,
 )
-from application.risk.context import RiskContext
 from domain.commands import PlaceOrderCommand
 from domain.entities import Order
 from domain.enums import OrderSide, OrderStatus, OrderType, TimeInForce
-from domain.value_objects import CorrelationId, InstrumentId, Money, OrderId, Price, Quantity
+from domain.value_objects import CorrelationId, InstrumentId, OrderId, Price, Quantity
+from infrastructure.clock import FakeClock
 from infrastructure.message_bus.bus import MessageBus
 from infrastructure.message_log import MessageLog
-from infrastructure.clock import FakeClock
 
 
 def _make_command(cid: CorrelationId | None = None, price: Price | None = None) -> PlaceOrderCommand:
@@ -45,8 +43,8 @@ def _make_command(cid: CorrelationId | None = None, price: Price | None = None) 
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
-        quantity=Quantity(value=Decimal("100")),
-        price=price or Price(value=Decimal("2500")),
+        quantity=Quantity(value=Decimal(100)),
+        price=price or Price(value=Decimal(2500)),
         time_in_force=TimeInForce.DAY,
         correlation_id=cid or CorrelationId(value=uuid4()),
     )
@@ -61,20 +59,19 @@ def _make_filled_order(cid: CorrelationId, order_id: str = "test-1") -> Order:
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
-        quantity=Quantity(value=Decimal("100")),
-        price=Price(value=Decimal("2500")),
+        quantity=Quantity(value=Decimal(100)),
+        price=Price(value=Decimal(2500)),
         time_in_force=TimeInForce.DAY,
         status=OrderStatus.PENDING,
         correlation_id=cid,
     ).transition_to(OrderStatus.SUBMITTED).transition_to(OrderStatus.FILLED)
-    return replace(order, filled_quantity=Quantity(value=Decimal("100")))
+    return replace(order, filled_quantity=Quantity(value=Decimal(100)))
 
 
 class MockRiskManager:
     """Risk manager that approves all orders for determinism testing."""
 
-    def check_order(self, command: PlaceOrderCommand, context: RiskContext) -> "RiskCheckResult":
-        from application.risk.context import RiskCheckResult
+    def check_order(self, command: PlaceOrderCommand, context: RiskContext) -> RiskCheckResult:
         return RiskCheckResult(approved=True, reason="test approved")
 
     @property
@@ -210,11 +207,11 @@ class TestDeterminismWithRealEngine:
         self.bus = MessageBus()
         self.store = InMemoryOrderStore()
         self.risk = RiskManagerImpl(rules=[
-            PositionLimitRule(Decimal("10000")),
-            OrderSizeRule(Decimal("1000")),
-            DailyLossRule(Decimal("50000")),
+            PositionLimitRule(Decimal(10000)),
+            OrderSizeRule(Decimal(1000)),
+            DailyLossRule(Decimal(50000)),
             OrderRateRule(100),
-            NotionalRule(Decimal("10000000")),
+            NotionalRule(Decimal(10000000)),
         ])
         self.idem = MockIdempotencyGuard()
 
@@ -278,7 +275,7 @@ class TestDeterminismPaperMode:
 
         order = engine.submit(cmd)
         assert order.status == OrderStatus.FILLED
-        assert order.filled_quantity == Quantity(value=Decimal("100"))
+        assert order.filled_quantity == Quantity(value=Decimal(100))
 
 
 class TestDeterminismMessageLogReplay:
@@ -310,12 +307,12 @@ class TestDeterminismMessageLogReplay:
                     instrument_id=InstrumentId.parse("NSE:RELIANCE"),
                     side=OrderSide.BUY,
                     order_type=OrderType.LIMIT,
-                    quantity=Quantity(value=Decimal("100")),
-                    price=Price(value=Decimal("2500")),
+                    quantity=Quantity(value=Decimal(100)),
+                    price=Price(value=Decimal(2500)),
                     time_in_force=TimeInForce.DAY,
                     status=OrderStatus.FILLED,
                     correlation_id=CorrelationId(value=uuid4()),
-                    filled_quantity=Quantity(value=Decimal("100")),
+                    filled_quantity=Quantity(value=Decimal(100)),
                 )
             def cancel_order(self, oid):
                 pass

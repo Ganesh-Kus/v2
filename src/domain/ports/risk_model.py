@@ -36,4 +36,4 @@ class RiskModel(Protocol):
 RiskManager = RiskModel
 RiskManagerPort = RiskModel
 
-__all__ = ["RiskModel", "RiskManager", "RiskManagerPort"]
+__all__ = ["RiskManager", "RiskManagerPort", "RiskModel"]

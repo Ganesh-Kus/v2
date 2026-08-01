@@ -8,11 +8,10 @@ from __future__ import annotations
 
 from decimal import Decimal
 from typing import Any
-from uuid import uuid4
 
 from domain.commands import PlaceOrderCommand
 from domain.enums import OrderSide, OrderType, ProductType, TimeInForce
-from domain.value_objects import CorrelationId, InstrumentId, OrderId, Price, Quantity
+from domain.value_objects import InstrumentId, Price, Quantity
 from plugins.brokers.upstox.wire import UpstoxWire
 
 
@@ -21,8 +20,8 @@ def _make_command(**overrides: Any) -> PlaceOrderCommand:
         "instrument_id": InstrumentId.equity("NSE", "RELIANCE"),
         "side": OrderSide.BUY,
         "order_type": OrderType.LIMIT,
-        "quantity": Quantity(value=Decimal("100")),
-        "price": Price(value=Decimal("2800")),
+        "quantity": Quantity(value=Decimal(100)),
+        "price": Price(value=Decimal(2800)),
         "time_in_force": TimeInForce.DAY,
         "product_type": ProductType.INTRADAY,
         "correlation_id": None,

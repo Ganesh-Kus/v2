@@ -22,7 +22,8 @@ class JwtExpiry:
             if exp is None:
                 return -1.0
             return float(exp)
-        except Exception:
+        except (ValueError, TypeError):
+            # malformed JWT payload — base64/binascii/JSON errors all subclass ValueError
             return -1.0
 
     @staticmethod

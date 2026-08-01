@@ -79,7 +79,7 @@ class PaperOrdersAdapter:
             return command.price
         quote = self._conn.quotes.get(command.instrument_id)
         if quote is not None:
-            mid = (quote.bid.value + quote.ask.value) / Decimal("2")
+            mid = (quote.bid.value + quote.ask.value) / Decimal(2)
             return Price(value=mid)
         return Price(value=DEFAULT_FILL_PRICE)
 
@@ -99,7 +99,7 @@ class PaperOrdersAdapter:
             self._conn.cash = Money(amount=cash.amount + notional, currency=cash.currency)
             delta = -qty.value
 
-        zero = Money(amount=Decimal("0"), currency=cash.currency)
+        zero = Money(amount=Decimal(0), currency=cash.currency)
         pos = self._conn.positions.get(instrument_id)
         if pos is None:
             self._conn.positions[instrument_id] = Position(

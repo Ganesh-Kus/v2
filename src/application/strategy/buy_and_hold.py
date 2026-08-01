@@ -26,7 +26,7 @@ class BuyAndHold:
         correlation_id: CorrelationId | None = None,
     ) -> None:
         self._bus = bus
-        self._quantity = quantity or Quantity(value=Decimal("1"))
+        self._quantity = quantity or Quantity(value=Decimal(1))
         self._correlation_id = correlation_id
         self._bought = False
 

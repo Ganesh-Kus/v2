@@ -32,20 +32,17 @@ DHAN_HEADER = (
     "SEM_EXPIRY_FLAG,SEM_EXCH_INSTRUMENT_TYPE,SEM_SERIES,SM_SYMBOL_NAME"
 )
 
-DHAN_E2E_CSV = "\n".join(
-    [
-        DHAN_HEADER,
-        # Equity
-        "NSE,E,2885,EQUITY,0,RELIANCE-EQ,1.0,RELIANCE,,,,0.05,,,RELIANCE",
-        # Index future — underlying NIFTY, -0.01 strike sentinel
-        "NSE,D,44321,FUTIDX,0,NIFTY24JULFUT,50.0,NIFTY FUT,2026-07-30 15:30:00,-0.01000,XX,0.05,M,FUTIDX,,NIFTY",
-        # Index option
-        "NSE,D,98765,OPTIDX,0,NIFTY24JUL24000CE,50.0,NIFTY 24JUL 24000 CE,2026-07-30 15:30:00,24000.0000,CE,0.05,M,OPTIDX,,NIFTY",
-        # Stock option
-        "NSE,D,55555,OPTSTK,0,RELIANCE24JUL1500PE,1200.0,RELIANCE 24JUL 1500 PE,2026-07-30 15:30:00,1500.0000,PE,0.05,M,OPTSTK,,RELIANCE",
-        # Currency future — -0.01 strike sentinel
-        "NSE,C,1026077,FUTCUR,0,USDINR-28AUG2026-FUT,1.0,USDINR AUG FUT,2026-08-28 14:30:00,-0.01000,XX,0.2500,M,FUTCUR,,USDINR",
-    ]
+DHAN_E2E_CSV = (
+    # Equity
+    f"{DHAN_HEADER}\nNSE,E,2885,EQUITY,0,RELIANCE-EQ,1.0,RELIANCE,,,,0.05,,,RELIANCE\n"
+    # Index future — underlying NIFTY, -0.01 strike sentinel
+    "NSE,D,44321,FUTIDX,0,NIFTY24JULFUT,50.0,NIFTY FUT,2026-07-30 15:30:00,-0.01000,XX,0.05,M,FUTIDX,,NIFTY\n"
+    # Index option
+    "NSE,D,98765,OPTIDX,0,NIFTY24JUL24000CE,50.0,NIFTY 24JUL 24000 CE,2026-07-30 15:30:00,24000.0000,CE,0.05,M,OPTIDX,,NIFTY\n"
+    # Stock option
+    "NSE,D,55555,OPTSTK,0,RELIANCE24JUL1500PE,1200.0,RELIANCE 24JUL 1500 PE,2026-07-30 15:30:00,1500.0000,PE,0.05,M,OPTSTK,,RELIANCE\n"
+    # Currency future — -0.01 strike sentinel
+    "NSE,C,1026077,FUTCUR,0,USDINR-28AUG2026-FUT,1.0,USDINR AUG FUT,2026-08-28 14:30:00,-0.01000,XX,0.2500,M,FUTCUR,,USDINR"
 )
 
 
@@ -80,7 +77,7 @@ class TestDhanEndToEnd:
         assert adapter._wire.get_segment(iid) == "NSE_FNO"
         inst = adapter._by_id[iid.value]
         assert inst.instrument_type == InstrumentType.OPTION
-        assert inst.strike == Decimal("24000")
+        assert inst.strike == Decimal(24000)
 
     def test_stock_option_resolves(self) -> None:
         adapter = _dhan_adapter()

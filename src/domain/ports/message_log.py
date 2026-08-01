@@ -6,8 +6,9 @@ Application components depend on this protocol for event persistence.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import datetime
-from typing import Iterator, Protocol, runtime_checkable
+from typing import Protocol, runtime_checkable
 
 
 @runtime_checkable
@@ -32,6 +33,10 @@ class MessageLog(Protocol):
 
     def clear(self) -> None:
         """Clear all messages from the log."""
+        ...
+
+    def close(self) -> None:
+        """Release any resources held by the log. Idempotent; safe to call twice."""
         ...
 
 

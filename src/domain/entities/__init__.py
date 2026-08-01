@@ -63,7 +63,7 @@ class Order:
     time_in_force: TimeInForce
     status: OrderStatus
     correlation_id: CorrelationId
-    filled_quantity: Quantity = field(default_factory=lambda: Quantity(value=Decimal("0")))
+    filled_quantity: Quantity = field(default_factory=lambda: Quantity(value=Decimal(0)))
 
     def transition_to(self, new_status: OrderStatus) -> Order:
         allowed = _LEGAL[self.status]

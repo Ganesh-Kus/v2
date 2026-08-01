@@ -21,7 +21,7 @@ class PositionLimitRule:
 
     def check(self, command: PlaceOrderCommand, context: RiskContext) -> RiskCheckResult:
         current = context.positions.get(command.instrument_id)
-        current_qty = current.quantity.value if current is not None else Decimal("0")
+        current_qty = current.quantity.value if current is not None else Decimal(0)
         delta = (
             command.quantity.value
             if command.side is OrderSide.BUY

@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import tempfile
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-import pytest
-
-from domain.events import OrderPlaced, OrderFilled
 from domain.enums import OrderSide
+from domain.events import OrderFilled, OrderPlaced
 from domain.value_objects import CorrelationId, InstrumentId, OrderId, Price, Quantity
 from infrastructure.message_log import MessageLog
 
@@ -26,7 +24,7 @@ class TestMessageLog:
                     order_id=OrderId(value="ord-1"),
                     instrument_id=InstrumentId.parse("NSE:RELIANCE"),
                     side=OrderSide.BUY,
-                    quantity=Quantity(value=Decimal("100")),
+                    quantity=Quantity(value=Decimal(100)),
                 )
                 log.append(msg)
 
@@ -50,7 +48,7 @@ class TestMessageLog:
                         order_id=OrderId(value=f"ord-{i}"),
                         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
                         side=OrderSide.BUY,
-                        filled_qty=Quantity(value=Decimal("100")),
+                        filled_qty=Quantity(value=Decimal(100)),
                         avg_price=Price(value=Decimal("2500.00")),
                     )
                     log.append(msg)
@@ -75,7 +73,7 @@ class TestMessageLog:
                     order_id=OrderId(value="ord-1"),
                     instrument_id=InstrumentId.parse("NSE:RELIANCE"),
                     side=OrderSide.BUY,
-                    quantity=Quantity(value=Decimal("100")),
+                    quantity=Quantity(value=Decimal(100)),
                 )
                 log.append(msg1)
             finally:

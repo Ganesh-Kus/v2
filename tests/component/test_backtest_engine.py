@@ -48,7 +48,7 @@ def _bars(n: int = 3) -> list[Bar]:
                 high=px,
                 low=px,
                 close=px,
-                volume=Quantity(value=Decimal("1")),
+                volume=Quantity(value=Decimal(1)),
                 timeframe=TimeFrame(value="1d"),
                 timestamp=start + timedelta(days=i),
             )
@@ -69,7 +69,7 @@ def test_backtest_few_bars_yields_result_with_trade_count_and_metrics() -> None:
     )
     strategy = BuyAndHold(
         bus=bus,
-        quantity=Quantity(value=Decimal("2")),
+        quantity=Quantity(value=Decimal(2)),
         correlation_id=CorrelationId(value=uuid4()),
     )
     engine = BacktestEngine(

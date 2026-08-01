@@ -5,9 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-
 from domain.events import Message
-from domain.value_objects import InstrumentId, StrategyId, AccountId
+from domain.value_objects import AccountId, InstrumentId, StrategyId
 from infrastructure.message_bus.bus import MessageBus, MessageBusMetrics
 from infrastructure.message_bus.log import InMemoryMessageLog
 

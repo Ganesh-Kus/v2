@@ -10,7 +10,6 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import uuid4
 
-
 from application.execution.execution_engine import ExecutionEngine
 from application.execution.fill_sources import (
     BrokerFillSource,
@@ -36,7 +35,6 @@ from domain.value_objects import CorrelationId, InstrumentId, OrderId, Price, Qu
 from infrastructure.clock import FakeClock
 from infrastructure.observability.audit import AuditSink
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -47,7 +45,7 @@ def _make_command(cid: CorrelationId | None = None, qty: str = "10") -> PlaceOrd
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
         quantity=Quantity(value=Decimal(qty)),
-        price=Price(value=Decimal("2500")),
+        price=Price(value=Decimal(2500)),
         time_in_force=TimeInForce.DAY,
         correlation_id=cid or CorrelationId(value=uuid4()),
     )
@@ -249,7 +247,7 @@ class TestExecutionEngineFillProcessing:
         )
         cmd = _make_command(qty="25")
         order = engine.submit(cmd)
-        assert order.filled_quantity == Quantity(value=Decimal("25"))
+        assert order.filled_quantity == Quantity(value=Decimal(25))
 
 
 class _RecordingBus:
@@ -372,7 +370,7 @@ class TestExecutionEngineReconcile:
             message_bus=bus,
         )
         local_order = engine.submit(_make_command())
-        broker_order = replace(local_order, filled_quantity=Quantity(value=Decimal("999")))
+        broker_order = replace(local_order, filled_quantity=Quantity(value=Decimal(999)))
 
         drifts = engine.reconcile(broker_orders=[broker_order])
 
@@ -410,13 +408,13 @@ class TestSimulatedFillSource:
         src = SimulatedFillSource()
         cmd = _make_command()
         order = src.submit(cmd)
-        assert order.price == Price(value=Decimal("2500"))
+        assert order.price == Price(value=Decimal(2500))
 
     def test_fill_quantity_matches_command(self) -> None:
         src = SimulatedFillSource()
         cmd = _make_command(qty="50")
         order = src.submit(cmd)
-        assert order.filled_quantity == Quantity(value=Decimal("50"))
+        assert order.filled_quantity == Quantity(value=Decimal(50))
 
     def test_cancel_is_noop(self) -> None:
         src = SimulatedFillSource()
@@ -482,4 +480,4 @@ class TestFourModeParity:
 
         unique_qtys = {q.value for q in qtys.values()}
         assert len(unique_qtys) == 1, f"qty mismatch: {qtys}"
-        assert next(iter(unique_qtys)) == Decimal("10")
+        assert next(iter(unique_qtys)) == Decimal(10)

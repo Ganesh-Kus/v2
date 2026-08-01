@@ -17,12 +17,12 @@ from unittest.mock import MagicMock
 
 from domain.value_objects import InstrumentId, Price
 from plugins.brokers.dhan.adapters.market_data import DhanMarketDataAdapter
-from plugins.brokers.dhan.gateway import DhanGateway
 from plugins.brokers.dhan.config import DhanConfig
+from plugins.brokers.dhan.gateway import DhanGateway
 from plugins.brokers.dhan.wire import DhanWire
 from plugins.brokers.upstox.adapters.market_data import UpstoxMarketDataAdapter
-from plugins.brokers.upstox.gateway import UpstoxGateway
 from plugins.brokers.upstox.config import UpstoxConfig
+from plugins.brokers.upstox.gateway import UpstoxGateway
 from plugins.brokers.upstox.wire import UpstoxWire
 
 

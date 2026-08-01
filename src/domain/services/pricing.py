@@ -18,7 +18,7 @@ class PricingService:
 
     @staticmethod
     def slippage_bps(expected_price: Decimal, fill_price: Decimal) -> Decimal:
-        if expected_price == Decimal("0"):
+        if expected_price == Decimal(0):
             raise ValueError("expected_price must not be zero")
         diff = fill_price - expected_price
-        return (diff / expected_price * Decimal("10000")).quantize(Decimal("1"))
+        return (diff / expected_price * Decimal(10000)).quantize(Decimal(1))

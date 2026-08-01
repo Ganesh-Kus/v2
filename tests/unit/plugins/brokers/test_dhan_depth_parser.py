@@ -10,20 +10,17 @@ from __future__ import annotations
 
 import struct
 
-import pytest
-
 from domain.value_objects import InstrumentId
 from plugins.brokers.dhan.depth_parser import (
-    HEADER_SIZE,
-    LEVEL_SIZE,
     ASK_RESPONSE_CODE,
     BID_RESPONSE_CODE,
+    HEADER_SIZE,
+    LEVEL_SIZE,
     depth_frame_to_market_depth,
     parse_depth_frame,
     shape_depth_dict,
 )
 from plugins.brokers.dhan.wire import DhanWire
-
 
 # ── Helpers ──────────────────────────────────────────────────────────
 
@@ -138,10 +135,6 @@ class TestParseDepthFrame:
 
 class TestShapeDepthDict:
     def test_buy_and_sell_separate(self) -> None:
-        packets = [
-            {"side": "bids", "levels": [("mock", "level")], "security_id": 2885},
-            {"side": "asks", "levels": [("mock", "level")], "security_id": 2885},
-        ]
         # shape_depth_dict operates on parse_depth_frame output so we
         # need real DepthLevel objects — test via parse_depth_frame round-trip.
         bid = _build_packet(BID_RESPONSE_CODE, [(8311.0, 1), (8310.0, 5)], header_value=2885)

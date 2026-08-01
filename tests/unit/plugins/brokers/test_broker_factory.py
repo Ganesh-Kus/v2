@@ -5,7 +5,6 @@ from __future__ import annotations
 from decimal import Decimal
 from unittest.mock import MagicMock
 
-
 from config.schema import AppConfig, Environment
 from domain.enums import BrokerId
 from runtime.broker_factory import build_broker_adapter
@@ -35,46 +34,47 @@ class TestPaperGatewayMethodAliases:
 
     def test_ltp_alias(self) -> None:
         """ltp() should be an alias for get_ltp()."""
-        from plugins.brokers.paper.gateway import PaperGateway
         from domain.value_objects import InstrumentId, Price
+        from plugins.brokers.paper.gateway import PaperGateway
 
         gw = PaperGateway()
         # Use set_quote to seed data properly
         iid = InstrumentId.parse("NSE:TEST")
-        gw.set_quote(iid, Decimal("100"), Decimal("102"))
+        gw.set_quote(iid, Decimal(100), Decimal(102))
         price = gw.ltp(iid)
         assert isinstance(price, Price)
-        assert price.value == Decimal("101")  # midpoint
+        assert price.value == Decimal(101)  # midpoint
 
     def test_depth_alias(self) -> None:
         """depth() should be an alias for get_depth()."""
-        from plugins.brokers.paper.gateway import PaperGateway
         from domain.entities import MarketDepth
         from domain.value_objects import InstrumentId
+        from plugins.brokers.paper.gateway import PaperGateway
 
         gw = PaperGateway()
         iid = InstrumentId.parse("NSE:TEST")
         # Seed a quote first
-        gw.set_quote(iid, Decimal("100"), Decimal("102"))
+        gw.set_quote(iid, Decimal(100), Decimal(102))
         depth = gw.depth(iid)
         assert isinstance(depth, MarketDepth)
 
     def test_history_alias(self) -> None:
         """history() should be an alias for get_history()."""
-        from plugins.brokers.paper.gateway import PaperGateway
+        from datetime import UTC, datetime
+
         from domain.value_objects import InstrumentId, TimeFrame
-        from datetime import datetime
+        from plugins.brokers.paper.gateway import PaperGateway
 
         gw = PaperGateway()
         iid = InstrumentId.parse("NSE:TEST")
         tf = TimeFrame(value="1m")
-        result = gw.history(iid, tf, datetime.now(), datetime.now())
+        result = gw.history(iid, tf, datetime.now(UTC), datetime.now(UTC))
         assert result == []
 
     def test_get_balance_alias(self) -> None:
         """get_balance() should be an alias for get_funds()."""
-        from plugins.brokers.paper.gateway import PaperGateway
         from domain.entities import Account
+        from plugins.brokers.paper.gateway import PaperGateway
 
         gw = PaperGateway()
         balance = gw.get_balance()

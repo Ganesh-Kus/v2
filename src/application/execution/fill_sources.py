@@ -5,8 +5,9 @@ Only the fill venue differs; ExecutionEngine code path is identical across modes
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import replace
-from typing import Any, Mapping
+from typing import Any
 from uuid import uuid4
 
 from domain.commands import PlaceOrderCommand

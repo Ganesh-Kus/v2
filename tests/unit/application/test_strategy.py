@@ -6,7 +6,6 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import uuid4
 
-
 from application.analytics.feature_pipeline import EnrichedBar, FeaturePipeline
 from application.strategy.strategy_engine import StrategyEngine
 from domain.commands import PlaceOrderCommand
@@ -25,7 +24,6 @@ from domain.value_objects import (
 )
 from infrastructure.message_bus.bus import MessageBus
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -38,7 +36,7 @@ def _make_bar(close: str = "100") -> Bar:
         high=c,
         low=c,
         close=c,
-        volume=Quantity(value=Decimal("100")),
+        volume=Quantity(value=Decimal(100)),
         timeframe=TimeFrame(value="1d"),
         timestamp=datetime(2024, 6, 1, tzinfo=UTC),
     )
@@ -49,8 +47,8 @@ def _make_quote(bid: str = "99", ask: str = "101") -> Quote:
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         bid=Price(value=Decimal(bid)),
         ask=Price(value=Decimal(ask)),
-        bid_size=Quantity(value=Decimal("10")),
-        ask_size=Quantity(value=Decimal("10")),
+        bid_size=Quantity(value=Decimal(10)),
+        ask_size=Quantity(value=Decimal(10)),
         timestamp=datetime(2024, 6, 1, tzinfo=UTC),
     )
 
@@ -60,8 +58,8 @@ def _make_fill(side: OrderSide = OrderSide.BUY) -> OrderFilled:
         order_id=OrderId(value="ORD-001"),
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         side=side,
-        filled_qty=Quantity(value=Decimal("10")),
-        avg_price=Price(value=Decimal("100")),
+        filled_qty=Quantity(value=Decimal(10)),
+        avg_price=Price(value=Decimal(100)),
         timestamp=datetime(2024, 6, 1, tzinfo=UTC),
     )
 
@@ -129,7 +127,7 @@ class OrderingStrategy:
                 instrument_id=bar.instrument_id,
                 side=OrderSide.BUY,
                 order_type=OrderType.MARKET,
-                quantity=Quantity(value=Decimal("10")),
+                quantity=Quantity(value=Decimal(10)),
                 price=None,
                 time_in_force=TimeInForce.DAY,
                 correlation_id=CorrelationId(value=uuid4()),
@@ -299,7 +297,7 @@ class TestStrategyEngineEmitOrder:
             instrument_id=InstrumentId.parse("NSE:RELIANCE"),
             side=OrderSide.BUY,
             order_type=OrderType.MARKET,
-            quantity=Quantity(value=Decimal("10")),
+            quantity=Quantity(value=Decimal(10)),
             price=None,
             time_in_force=TimeInForce.DAY,
             correlation_id=CorrelationId(value=uuid4()),

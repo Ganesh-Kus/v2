@@ -68,7 +68,7 @@ class WsReconnectManager:
                     self._retry_count = 0
                     self._connected = True
                 return
-            except Exception:
+            except Exception:  # noqa: BLE001 — reconnect attempt failure; backoff loop retries
                 with self._lock:
                     self._retry_count += 1
 

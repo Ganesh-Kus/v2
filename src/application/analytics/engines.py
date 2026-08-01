@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Any, Iterable
+from typing import Any
 
 from application.analytics.feature_pipeline import FeaturePipeline
 from application.strategy.strategy_engine import StrategyEngine

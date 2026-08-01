@@ -5,11 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
+from application.risk.context import RiskCheckResult
 from domain.commands import PlaceOrderCommand
 from domain.entities import Order
 from domain.value_objects import CorrelationId, OrderId
-
-from application.risk.context import RiskCheckResult
 
 
 @runtime_checkable

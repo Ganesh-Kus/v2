@@ -9,7 +9,7 @@ import os
 import re
 import time
 import urllib.request
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -131,7 +131,7 @@ class DhanInstrumentAdapter:
         cache_dir = _RUNTIME_DIR
         cache_dir.mkdir(parents=True, exist_ok=True)
 
-        today = date.today().isoformat()
+        today = datetime.now(UTC).date().isoformat()
         cache_path = cache_dir / f"dhan-instruments-{today}.csv"
 
         self._cleanup_old_cache(cache_dir)
@@ -144,12 +144,12 @@ class DhanInstrumentAdapter:
             force_redownload = False
             if cache_path.exists() and cache_path.stat().st_size > 0:
                 try:
-                    mtime = datetime.fromtimestamp(cache_path.stat().st_mtime, tz=timezone.utc)
-                    cache_age_hours = (datetime.now(timezone.utc) - mtime).total_seconds() / 3600.0
+                    mtime = datetime.fromtimestamp(cache_path.stat().st_mtime, tz=UTC)
+                    cache_age_hours = (datetime.now(UTC) - mtime).total_seconds() / 3600.0
                     if cache_age_hours > _INSTRUMENT_CACHE_TTL_HOURS:
                         logger.info("Cache age %.1fh > %.1fh, refreshing", cache_age_hours, _INSTRUMENT_CACHE_TTL_HOURS)
                         force_redownload = True
-                except Exception:
+                except Exception:  # noqa: BLE001 — unstat-able cache ⇒ redownload
                     force_redownload = True
 
         csv_content = None
@@ -165,7 +165,7 @@ class DhanInstrumentAdapter:
                         cache_path,
                         MIN_DHAN_INSTRUMENTS,
                     )
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 — corrupt/unreadable cache ⇒ redownload
                 logger.warning("Failed to read cache: %s", exc)
 
         if csv_content is None:
@@ -259,7 +259,7 @@ class DhanInstrumentAdapter:
         expiry = None
         if expiry_str:
             try:
-                expiry = datetime.strptime(expiry_str.split()[0], "%Y-%m-%d")
+                expiry = datetime.strptime(expiry_str.split()[0], "%Y-%m-%d").replace(tzinfo=UTC)
             except (ValueError, TypeError):
                 pass
 
@@ -310,7 +310,7 @@ class DhanInstrumentAdapter:
     def _fetch_mcx_supplement(self) -> list[Instrument]:
         try:
             csv_content = self._download_csv(DHAN_MCX_COMM_URL)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — supplement is best-effort; main master still works
             logger.warning("MCX supplement fetch failed (non-fatal): %s", exc)
             return []
 
@@ -337,7 +337,7 @@ class DhanInstrumentAdapter:
         if expiry_str:
             try:
                 dt_str = expiry_str.split()[0]
-                dt = datetime.strptime(dt_str, "%Y-%m-%d")
+                dt = datetime.strptime(dt_str, "%Y-%m-%d").replace(tzinfo=UTC)
                 dd_mmm_yyyy = dt.strftime("%d%b%Y")
                 if "FUT" in instrument and "OPT" not in instrument:
                     trading_symbol = f"{symbol_name}-{dd_mmm_yyyy}-FUT"
@@ -349,13 +349,13 @@ class DhanInstrumentAdapter:
                         st_str = strike_str
                     opt = "CE" if option_type_str in ("CE", "CA") else "PE" if option_type_str in ("PE", "PA") else ""
                     trading_symbol = f"{symbol_name}-{dd_mmm_yyyy}-{st_str}-{opt}" if opt else f"{symbol_name}-{dd_mmm_yyyy}-{st_str}"
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001 — malformed expiry row ⇒ keep base trading symbol
+                logger.debug("mcx_symbol_build_failed: %s", exc)
 
         expiry = None
         if expiry_str:
             try:
-                expiry = datetime.strptime(expiry_str.split()[0], "%Y-%m-%d")
+                expiry = datetime.strptime(expiry_str.split()[0], "%Y-%m-%d").replace(tzinfo=UTC)
             except (ValueError, TypeError):
                 pass
 
@@ -457,7 +457,7 @@ class DhanInstrumentAdapter:
             for path in cache_dir.glob("dhan-instruments-*.csv"):
                 if path.is_file() and path.stat().st_mtime < cutoff:
                     path.unlink(missing_ok=True)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — stale-cache cleanup is best-effort
             logger.warning("Cache cleanup failed: %s", exc)
 
 

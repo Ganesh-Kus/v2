@@ -19,7 +19,7 @@ def _cmd(qty: str = "10") -> PlaceOrderCommand:
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
         quantity=Quantity(value=Decimal(qty)),
-        price=Price(value=Decimal("2500")),
+        price=Price(value=Decimal(2500)),
         time_in_force=TimeInForce.DAY,
         correlation_id=CorrelationId(value=uuid4()),
     )
@@ -28,21 +28,21 @@ def _cmd(qty: str = "10") -> PlaceOrderCommand:
 def _ctx() -> RiskContext:
     return RiskContext(
         positions={},
-        daily_pnl=Decimal("0"),
+        daily_pnl=Decimal(0),
         order_count=0,
-        available_margin=Decimal("1000000"),
+        available_margin=Decimal(1000000),
     )
 
 
 def test_reject_oversize_order() -> None:
-    mgr = RiskManager(rules=[OrderSizeRule(max_qty=Decimal("100"))])
+    mgr = RiskManager(rules=[OrderSizeRule(max_qty=Decimal(100))])
     result = mgr.check_order(_cmd(qty="500"), _ctx())
     assert not result.approved
     assert result.reason
 
 
 def test_kill_switch_blocks_all() -> None:
-    mgr = RiskManager(rules=[OrderSizeRule(max_qty=Decimal("10000"))])
+    mgr = RiskManager(rules=[OrderSizeRule(max_qty=Decimal(10000))])
     mgr.activate_kill_switch("manual test")
     result = mgr.check_order(_cmd(qty="1"), _ctx())
     assert not result.approved
@@ -50,7 +50,7 @@ def test_kill_switch_blocks_all() -> None:
 
 
 def test_kill_switch_reset_allows_orders() -> None:
-    mgr = RiskManager(rules=[OrderSizeRule(max_qty=Decimal("10000"))])
+    mgr = RiskManager(rules=[OrderSizeRule(max_qty=Decimal(10000))])
     mgr.activate_kill_switch("test")
     mgr.reset_kill_switch()
     result = mgr.check_order(_cmd(qty="1"), _ctx())

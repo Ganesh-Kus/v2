@@ -8,7 +8,7 @@ import logging
 import os
 import time
 import urllib.request
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -107,7 +107,7 @@ class UpstoxInstrumentAdapter:
         cache_dir = _RUNTIME_DIR
         cache_dir.mkdir(parents=True, exist_ok=True)
 
-        today = date.today().isoformat()
+        today = datetime.now(UTC).date().isoformat()
         cache_path = cache_dir / f"upstox-instruments-{today}.json.gz"
 
         self._cleanup_old_cache(cache_dir)
@@ -121,12 +121,12 @@ class UpstoxInstrumentAdapter:
             # Check cache freshness
             if cache_path.exists() and cache_path.stat().st_size > 0:
                 try:
-                    mtime = datetime.fromtimestamp(cache_path.stat().st_mtime, tz=timezone.utc)
-                    cache_age_hours = (datetime.now(timezone.utc) - mtime).total_seconds() / 3600.0
+                    mtime = datetime.fromtimestamp(cache_path.stat().st_mtime, tz=UTC)
+                    cache_age_hours = (datetime.now(UTC) - mtime).total_seconds() / 3600.0
                     if cache_age_hours > _INSTRUMENT_CACHE_TTL_HOURS:
                         logger.info("Cache age %.1fh > %.1fh, refreshing", cache_age_hours, _INSTRUMENT_CACHE_TTL_HOURS)
                         force_redownload = True
-                except Exception:
+                except Exception:  # noqa: BLE001 — unstat-able cache ⇒ redownload
                     force_redownload = True
 
         rows: list[dict] | None = None
@@ -143,7 +143,7 @@ class UpstoxInstrumentAdapter:
                         len(candidate),
                         MIN_UPSTOX_INSTRUMENTS,
                     )
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 — corrupt/unreadable cache ⇒ redownload
                 logger.warning("Failed to read cache: %s", exc)
 
         if rows is None:
@@ -168,12 +168,11 @@ class UpstoxInstrumentAdapter:
     def _decode_json_gz(self, raw_bytes: bytes) -> list[dict]:
         try:
             text = gzip.decompress(raw_bytes).decode("utf-8")
-        except Exception:
-            # Fallback: maybe it's plain JSON (not gzipped)
+        except Exception:  # noqa: BLE001 — fallback: maybe it's plain JSON (not gzipped)
             text = raw_bytes.decode("utf-8")
         data = json.loads(text)
         if not isinstance(data, list):
-            raise ValueError(f"Expected JSON array, got {type(data).__name__}")
+            raise TypeError(f"Expected JSON array, got {type(data).__name__}")
         return data
 
     def _rows_to_instruments(self, rows: list[dict]) -> list[Instrument]:
@@ -288,9 +287,9 @@ class UpstoxInstrumentAdapter:
         if expiry_raw:
             try:
                 if isinstance(expiry_raw, (int, float)):
-                    expiry = datetime.fromtimestamp(expiry_raw / 1000, tz=timezone.utc).replace(tzinfo=None)
+                    expiry = datetime.fromtimestamp(expiry_raw / 1000, tz=UTC)
                 else:
-                    expiry = datetime.strptime(str(expiry_raw)[:10], "%Y-%m-%d")
+                    expiry = datetime.strptime(str(expiry_raw)[:10], "%Y-%m-%d").replace(tzinfo=UTC)
             except (ValueError, TypeError, OSError):
                 pass
 
@@ -342,5 +341,5 @@ class UpstoxInstrumentAdapter:
             for path in cache_dir.glob("upstox-instruments-*.json.gz"):
                 if path.is_file() and path.stat().st_mtime < cutoff:
                     path.unlink(missing_ok=True)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — stale-cache cleanup is best-effort
             logger.warning("Cache cleanup failed: %s", exc)

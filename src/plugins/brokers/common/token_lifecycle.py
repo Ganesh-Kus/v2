@@ -78,7 +78,7 @@ class TokenBroadcast:
             try:
                 receiver(new_token)
                 delivered += 1
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 — receiver isolation; one bad receiver must not block the rest
                 logger.warning(
                     "token_receiver_failed",
                     extra={"receiver": getattr(receiver, "__qualname__", repr(receiver)), "error": str(exc)},
@@ -154,7 +154,7 @@ class TokenRefreshScheduler:
             if self._broadcast is not None and after and after != before:
                 self._broadcast.broadcast(after)
             return True
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — refresh failure is non-fatal (logged, next tick retries)
             self._error_count += 1
             logger.warning("token_refresh_failed", extra={"broker_id": self.broker_id, "error": str(exc)})
             return False

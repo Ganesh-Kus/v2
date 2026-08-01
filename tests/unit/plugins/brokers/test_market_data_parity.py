@@ -13,7 +13,7 @@ Covers:
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -22,8 +22,8 @@ from domain.entities import DepthLevel, MarketDepth
 from domain.enums import OrderSide, OrderType, ProductType, TimeInForce
 from domain.value_objects import CorrelationId, InstrumentId, Price, Quantity, TimeFrame
 from plugins.brokers.dhan.adapters.market_data import DhanMarketDataAdapter
-from plugins.brokers.dhan.wire import DhanWire
 from plugins.brokers.dhan.extensions import DhanDepth20Extension
+from plugins.brokers.dhan.wire import DhanWire
 from plugins.brokers.upstox.adapters.market_data import UpstoxMarketDataAdapter
 from plugins.brokers.upstox.wire import UpstoxWire
 
@@ -170,15 +170,15 @@ def test_dhan_history_daily_columnar() -> None:
     bars = adapter.get_history(
         InstrumentId.parse("NSE:RELIANCE"),
         TimeFrame(value="day"),
-        datetime(2024, 3, 9),
-        datetime(2024, 3, 10),
+        datetime(2024, 3, 9),  # noqa: DTZ001 - naive wall-clock date input
+        datetime(2024, 3, 10),  # noqa: DTZ001 - naive wall-clock date input
     )
     assert len(bars) == 2
     assert bars[0].open.value == Decimal("1317.2")
     assert bars[0].close.value == Decimal("1323.1")
-    assert bars[0].volume.value == Decimal("14305844")
+    assert bars[0].volume.value == Decimal(14305844)
     # timestamp decoded from epoch seconds
-    assert bars[0].timestamp == datetime.fromtimestamp(1710000000)
+    assert bars[0].timestamp == datetime.fromtimestamp(1710000000, tz=UTC)
 
 
 def test_dhan_history_intraday_columnar() -> None:
@@ -198,8 +198,8 @@ def test_dhan_history_intraday_columnar() -> None:
     bars = adapter.get_history(
         InstrumentId.parse("NSE:RELIANCE"),
         TimeFrame(value="5m"),
-        datetime(2024, 3, 9, 9, 15),
-        datetime(2024, 3, 9, 15, 30),
+        datetime(2024, 3, 9, 9, 15),  # noqa: DTZ001 - naive wall-clock date input
+        datetime(2024, 3, 9, 15, 30),  # noqa: DTZ001 - naive wall-clock date input
     )
     assert len(bars) == 2
     assert bars[1].close.value == Decimal("1282.0")
@@ -211,8 +211,8 @@ def test_dhan_history_uses_iso_date_format() -> None:
     adapter.get_history(
         InstrumentId.parse("NSE:RELIANCE"),
         TimeFrame(value="day"),
-        datetime(2024, 3, 9),
-        datetime(2024, 3, 10),
+        datetime(2024, 3, 9),  # noqa: DTZ001 - naive wall-clock date input
+        datetime(2024, 3, 10),  # noqa: DTZ001 - naive wall-clock date input
     )
     # The payload sent to the transport must use YYYY-MM-DD (Dhan requirement).
     _, _, kwargs = next(c for c in transport.calls if c[1] == "/charts/historical")
@@ -238,9 +238,9 @@ class _FakeStreaming:
         self.calls.append((instrument_id, on_depth))
         return MarketDepth(
             instrument_id=instrument_id,
-            bids=(DepthLevel(price=Price(value=Decimal("1272.0")), quantity=Quantity(value=Decimal("100"))),),
+            bids=(DepthLevel(price=Price(value=Decimal("1272.0")), quantity=Quantity(value=Decimal(100))),),
             asks=(),
-            timestamp=datetime.now(),
+            timestamp=datetime.now(UTC),
         )
 
 
@@ -279,12 +279,12 @@ def test_dhan_from_place_command_includes_required_fields() -> None:
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
-        quantity=Quantity(value=Decimal("10")),
+        quantity=Quantity(value=Decimal(10)),
         price=Price(value=Decimal("1250.5")),
         time_in_force=TimeInForce.DAY,
         correlation_id=CorrelationId(value=uuid.uuid4()),
         product_type=ProductType.INTRADAY,
-        disclosed_quantity=Quantity(value=Decimal("2")),
+        disclosed_quantity=Quantity(value=Decimal(2)),
     )
     body = wire.from_place_command(command)
     assert body["exchangeSegment"] == "NSE_EQ"
@@ -305,12 +305,12 @@ def test_upstox_from_place_command_includes_required_fields() -> None:
         instrument_id=InstrumentId.parse("NSE:RELIANCE"),
         side=OrderSide.BUY,
         order_type=OrderType.LIMIT,
-        quantity=Quantity(value=Decimal("10")),
+        quantity=Quantity(value=Decimal(10)),
         price=Price(value=Decimal("1250.5")),
         time_in_force=TimeInForce.DAY,
         correlation_id=CorrelationId(value=uuid.uuid4()),
         product_type=ProductType.INTRADAY,
-        disclosed_quantity=Quantity(value=Decimal("2")),
+        disclosed_quantity=Quantity(value=Decimal(2)),
     )
     body = wire.from_place_command(command)
     assert body["disclosed_quantity"] == 2

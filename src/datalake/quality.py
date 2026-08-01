@@ -6,6 +6,7 @@ ponytail: only gap detection for Phase 5; OHLCV/volume checks later.
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from itertools import pairwise
 
 
 class DataQualityEngine:
@@ -20,7 +21,7 @@ class DataQualityEngine:
             return []
         ordered = sorted(timestamps)
         gaps: list[tuple[datetime, datetime]] = []
-        for prev, cur in zip(ordered, ordered[1:], strict=False):
+        for prev, cur in pairwise(ordered):
             if cur - prev > expected_delta:
                 gaps.append((prev, cur))
         return gaps
