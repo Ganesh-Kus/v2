@@ -69,11 +69,7 @@ class ScannerEngine:
         conditions: list[Condition],
     ) -> ScannerResult:
         values = {cond.name: self._value(series, cond.name, cond.params) for cond in conditions}
-        matched = [
-            cond.name
-            for cond in conditions
-            if self._matches(cond, values.get(cond.name))
-        ]
+        matched = [cond.name for cond in conditions if self._matches(cond, values.get(cond.name))]
         score = len(matched) / len(conditions) if conditions else 1.0
         return ScannerResult(
             instrument=instrument,

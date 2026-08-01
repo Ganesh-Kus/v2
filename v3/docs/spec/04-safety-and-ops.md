@@ -42,7 +42,7 @@ This is already implemented via MultiBucketRateLimiter, default_bucket_for_path(
 - 401/403 triggers a single re-auth pass with token refresh before giving up
 - retryable HTTP statuses include 429, 500, 502, 503, 504 by default
 
-This behavior is enforced by RetryableHttpClient and the HttpTransport _request flow.
+This behavior is enforced by the standalone ``RetryableHttpClient`` and ``HttpTransport`` contracts. Provider adapters must still compose these primitives into their concrete live transports before production use.
 
 ### 2.5 Kill switch
 - a runtime-level kill switch must disable new live order placement
@@ -50,7 +50,7 @@ This behavior is enforced by RetryableHttpClient and the HttpTransport _request 
 - broker capability flags include supports_kill_switch and the gateway surfaces expose it through capability metadata
 - this must be enforced at broker-feature checks rather than hidden inside strategy code
 
-This matches the actual BrokerCapabilities model and the Dhan/Upstox implementation flags.
+This matches the actual BrokerCapabilities model and the Dhan/Upstox implementation flags. The canonical ``runtime.boot()`` path now wires a default risk gate for configured kill-switch and max-order-notional limits, and rejects an explicitly injected broker whose type does not match configuration. Paper boot also uses one authoritative position projection cache and transactional fill rollback. Live-provider risk/transport composition remains an explicit integration task.
 
 ## 3. Observability requirements
 
@@ -64,7 +64,7 @@ The runtime must expose:
 - token broadcast and scheduler health
 - request metrics and rate-limit counters via BrokerMetrics / NoOpMetrics
 
-The current system already records request duration, auth refreshes, and rate-limit triggers in the transport layer to support operational analysis.
+The v3 repository provides health checks, metrics, message logging, token broadcast, and transport primitives as independently testable components. Full request-duration, auth-refresh, rate-limit, audit, and tracing emission is not yet wired through the canonical Dhan/Upstox runtime path and must not be treated as production-complete.
 
 ## 4. Operational mode requirements
 
@@ -74,7 +74,7 @@ The current system already records request duration, auth refreshes, and rate-li
 
 ## 5. Acceptance criteria
 
-- order safety checks are default-on
-- token refresh and retry behavior is tested
-- kill switch blocks order placement in runtime
-- logs and metrics allow root-cause analysis
+- order safety checks are default-on in the canonical paper boot path
+- token refresh and retry primitives are contract-tested; provider composition remains open
+- configured paper kill switch and max-notional limits block order placement in runtime
+- health/log/metric primitives exist; production root-cause coverage requires runtime wiring and load evidence

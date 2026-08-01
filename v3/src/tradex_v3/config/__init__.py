@@ -7,6 +7,7 @@ from tradex_v3.config.schema import (
     BrokerConfig,
     LoggingConfig,
     ObservabilityConfig,
+    PersistenceConfig,
     RiskConfig,
 )
 
@@ -15,6 +16,7 @@ __all__ = [
     "BrokerConfig",
     "LoggingConfig",
     "ObservabilityConfig",
+    "PersistenceConfig",
     "RiskConfig",
     "from_env",
     "load_config",

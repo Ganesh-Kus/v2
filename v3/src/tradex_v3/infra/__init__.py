@@ -18,6 +18,7 @@ from tradex_v3.infra.message_log import (
     MessageLog,
     SQLiteMessageLog,
 )
+from tradex_v3.infra.provider_client import ProviderHttpClient
 from tradex_v3.infra.rate_limit import (
     MultiBucketRateLimiter,
     RateLimitConfig,
@@ -32,7 +33,7 @@ from tradex_v3.infra.token_lifecycle import (
     TokenLifecyclePort,
     TokenRefreshScheduler,
 )
-from tradex_v3.infra.transport import HttpTransport
+from tradex_v3.infra.transport import Fetch, HttpTransport
 
 __all__ = [
     "CircuitBreaker",
@@ -41,6 +42,7 @@ __all__ = [
     "CircuitState",
     "DurableTokenManager",
     "EventBus",
+    "Fetch",
     "HttpTransport",
     "IdempotencyDuplicate",
     "IdempotencyGuard",
@@ -49,6 +51,7 @@ __all__ = [
     "MessageEnvelope",
     "MessageLog",
     "MultiBucketRateLimiter",
+    "ProviderHttpClient",
     "RateLimitConfig",
     "ReconnectingStreamBackend",
     "RetryConfig",

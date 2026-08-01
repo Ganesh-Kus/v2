@@ -13,7 +13,7 @@ from typing import Any
 
 _AUTH_REJECTED = frozenset({401, 403})
 
-Fetch = Callable[[str, str], tuple[int, Any]]
+Fetch = Callable[..., tuple[int, Any]]
 
 
 class HttpTransport:
@@ -27,7 +27,7 @@ class HttpTransport:
         self._token_provider = token_provider
         self._on_auth_failure = on_auth_failure or (lambda _rejected: None)
 
-    def _request(self, method: str, url: str, **kwargs: Any) -> tuple[int, Any]:
+    def request(self, method: str, url: str, **kwargs: Any) -> tuple[int, Any]:
         if self._fetch is None:
             raise TypeError("HttpTransport requires a fetch callable")
         headers = dict(kwargs.pop("headers", {}))
@@ -42,17 +42,20 @@ class HttpTransport:
             return self._fetch(method, url, headers=headers, **kwargs)
         return status, body
 
+    def _request(self, method: str, url: str, **kwargs: Any) -> tuple[int, Any]:
+        return self.request(method, url, **kwargs)
+
     def get(self, url: str, **kwargs: Any) -> tuple[int, Any]:
-        return self._request("GET", url, **kwargs)
+        return self.request("GET", url, **kwargs)
 
     def post(self, url: str, **kwargs: Any) -> tuple[int, Any]:
-        return self._request("POST", url, **kwargs)
+        return self.request("POST", url, **kwargs)
 
     def put(self, url: str, **kwargs: Any) -> tuple[int, Any]:
-        return self._request("PUT", url, **kwargs)
+        return self.request("PUT", url, **kwargs)
 
     def delete(self, url: str, **kwargs: Any) -> tuple[int, Any]:
-        return self._request("DELETE", url, **kwargs)
+        return self.request("DELETE", url, **kwargs)
 
 
 __all__ = ["HttpTransport"]

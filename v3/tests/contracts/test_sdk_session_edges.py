@@ -138,9 +138,7 @@ def test_cancel_order_requires_capability() -> None:
 
 
 def test_modify_order_happy_path() -> None:
-    broker = _CapsBroker(
-        caps=BrokerCapabilities(supports_market_order=True, supports_modify=True)
-    )
+    broker = _CapsBroker(caps=BrokerCapabilities(supports_market_order=True, supports_modify=True))
     session = TradingSession(broker)
     session.start()
     modified = session.trade().modify_order(OrderId(value="o-9"), _request())
@@ -184,9 +182,7 @@ class _Backend:
         self.subs: list[StreamSubscription] = []
         self.closed = False
 
-    def subscribe_quotes(
-        self, instruments: list[Equity], handler: object
-    ) -> StreamSubscription:
+    def subscribe_quotes(self, instruments: list[Equity], handler: object) -> StreamSubscription:
         sub = StreamSubscription(kind="quotes", instruments=tuple(instruments))
         self.subs.append(sub)
         return sub
@@ -232,9 +228,7 @@ def test_stream_subscribe_positions_requires_portfolio_capability() -> None:
 
 
 def test_stream_subscribe_positions_happy() -> None:
-    caps = BrokerCapabilities(
-        supports_market_order=True, supports_portfolio_stream=True
-    )
+    caps = BrokerCapabilities(supports_market_order=True, supports_portfolio_stream=True)
     session, backend = _stream_session(caps=caps)
     sub = session.stream().subscribe_positions(handler=lambda p: None)
     assert sub.kind == "positions"

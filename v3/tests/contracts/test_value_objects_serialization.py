@@ -108,10 +108,7 @@ def test_instrument_id_display_symbol() -> None:
 
 def test_instrument_id_str_formatting() -> None:
     assert str(InstrumentId.equity("NSE", "RELIANCE")) == "NSE:RELIANCE"
-    assert (
-        str(InstrumentId.future("NFO", "NIFTY", date(2026, 7, 30)))
-        == "NFO:NIFTY:20260730:FUT"
-    )
+    assert str(InstrumentId.future("NFO", "NIFTY", date(2026, 7, 30))) == "NFO:NIFTY:20260730:FUT"
     assert (
         str(InstrumentId.option("NFO", "NIFTY", date(2026, 7, 30), Decimal("25000"), "CE"))
         == "NFO:NIFTY:20260730:25000:CE"

@@ -34,6 +34,8 @@ Each decision is recorded as:
 
 - **Status:** RATIFIED
 - **Question:** `chain.expiries()` vs `chain.expiries` attribute vs `expiries_list()`.
+- **Provider precondition:** the shared `option_chain(underlying, expiry=None)` slot remains optional for providers that can discover expiries (for example Dhan). Paper does not claim option-chain capability and raises `CapabilityNotSupportedError`. Upstox requires an explicit expiry and raises typed `CapabilityNotSupportedError` before connection or network work when it is omitted.
+
 - **Decision:** `expiries()` is a method returning `list[Expiry]`; `expiry(date)` returns
   `Expiry | None` (deviation from the FDS's bare `-> Expiry`: `None` when the requested date is
   not in the chain). No public `expiries` attribute and no `expiries_list()` method.
@@ -213,7 +215,7 @@ Each decision is recorded as:
 - **Question:** What does `ExtensionService` expose for capability-exposed broker features
   such as super-order, forever-order, slice-order, eDIS (P-3)?
 - **Decision:**
-  - `super_order(request: OrderRequest) -> OrderReceipt` — gated on `supports_super_order`.
+  - `super_order(request: OrderRequest) -> OrderReceipt` — gated on `supports_super_order`. For Dhan, `OrderRequest.target_price` and `OrderRequest.stop_loss_price` are required, with optional `trailing_jump`; omission is rejected before any provider call because the frozen request cannot safely infer two distinct protective legs. Protective prices must be side-aware: BUY requires `stop_loss_price < price < target_price`; SELL requires `target_price < price < stop_loss_price`.
   - `forever_order(request: OrderRequest) -> OrderReceipt` — gated on `supports_forever_order`.
   - `slice_order(request: OrderRequest, slices: int, interval: timedelta | None = None)
     -> list[OrderReceipt]` — gated on `supports_slice_order`.
@@ -510,16 +512,19 @@ Each decision is recorded as:
   capabilities (02 §8) with no live credentials in tests.
 - **Impact:** ``brokers/dhan.py``, ``brokers/upstox.py``.
 
-## Open items (PENDING)
+## Resolved historical items
 
-- **P-4** Instrument subclass type-specific field extensions (e.g. `Option.right`) are deferred to
-  Phase 1 per 05 §3.1; each addition needs a D-entry.
-- **P-5** `Signal`, `StrategyContext`, and `ScannerDefinition` evaluation-engine schemas are
-  deferred to Phase 7 per 05 §6.8; the baseline shapes in 05 are committed.
-- **P-4** Instrument subclass type-specific field extensions (e.g. `Option.right`) are deferred to
-  Phase 1 per 05 §3.1; each addition needs a D-entry.
-- **P-5** `Signal`, `StrategyContext`, and `ScannerDefinition` evaluation-engine schemas are
-  deferred to Phase 7 per 05 §6.8; the baseline shapes in 05 are committed.
+- **P-4 — RESOLVED:** Instrument subclass extensions, including `Option.right`, are implemented
+  in `domain/instruments.py` and covered by the domain/options contracts.
+- **P-5 — PARTIALLY RESOLVED:** `Signal`, `Condition`, `ScannerDefinition`, and `ScannerResult`
+  baseline schemas are implemented in `domain/strategy.py`; the strategy engine, scanner engine,
+  and WS-F contracts cover their committed synchronous behavior. `StrategyContext.session` remains
+  intentionally typed as `Any` to keep the domain package independent of the SDK runtime; a future
+  typed protocol boundary is still open.
+
+No currently open API decision blocks the v3 contract-complete checkpoint. Production parity
+limitations remain tracked separately in `feature-parity.md` and are not silently promoted to
+contract parity.
 
 ## How to use this register
 

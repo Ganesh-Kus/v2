@@ -6,6 +6,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 
 class CircuitState(StrEnum):
@@ -31,7 +32,7 @@ class CircuitBreaker:
     def __init__(
         self,
         config: CircuitBreakerConfig,
-        send: Callable[[str, str], tuple[int, object]] | None = None,
+        send: Callable[..., tuple[int, Any]] | None = None,
     ) -> None:
         self._config = config
         self._send = send

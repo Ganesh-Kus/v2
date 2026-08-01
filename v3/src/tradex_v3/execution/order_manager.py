@@ -34,6 +34,9 @@ class OrderManager:
         trigger_price: Price | None = None,
         product_type: ProductType = ProductType.INTRADAY,
         tag: str | None = None,
+        target_price: Price | None = None,
+        stop_loss_price: Price | None = None,
+        trailing_jump: Price | None = None,
     ) -> Order:
         order = Order(
             order_id=order_id,
@@ -48,6 +51,9 @@ class OrderManager:
             trigger_price=trigger_price,
             product_type=product_type,
             tag=tag,
+            target_price=target_price,
+            stop_loss_price=stop_loss_price,
+            trailing_jump=trailing_jump,
         )
         self._cache.set_order(order)
         return order

@@ -90,9 +90,15 @@ class MarketService:
     def search(self, query: str) -> list[Instrument]:
         return list(self._broker.search(query))
 
-    def option_chain(self, underlying: Instrument) -> OptionChain:
+    def option_chain(
+        self,
+        underlying: Instrument,
+        expiry: date | str | None = None,
+    ) -> OptionChain:
         require_capability(self._capabilities, "supports_option_chain")
-        return self._broker.get_option_chain(underlying)
+        if expiry is None:
+            return self._broker.get_option_chain(underlying)
+        return self._broker.get_option_chain(underlying, expiry)
 
 
 class TradeService:

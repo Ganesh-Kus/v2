@@ -98,6 +98,18 @@ class InstrumentRegistry:
     def reverse_instrument_key(self, key: str) -> InstrumentId | None:
         return self._by_key.get(key)
 
+    def provider_key(self, instrument_id: InstrumentId) -> str | None:
+        """Return the registered provider-native key for an instrument.
+
+        ``register()`` stores native keys in metadata; this accessor keeps
+        endpoint clients from reaching into registry internals.
+        """
+        meta = self._by_instrument.get(instrument_id)
+        if meta is None:
+            return None
+        value = meta.get("key")
+        return str(value) if value is not None else None
+
     def resolve(self, name: str) -> InstrumentId | None:
         stripped = name.strip()
         direct = self._by_key.get(stripped)
@@ -130,8 +142,7 @@ class InstrumentRegistry:
                 raise SDKError(f"instrument key collision: {key!r}")
             pending[key] = iid
         for key, iid, meta in prepared:
-            self._by_key[key] = iid
-            self._by_instrument[iid] = meta
+            self._put(key, iid, meta)
 
     def add_alias(self, name: str, instrument_id: InstrumentId) -> None:
         # Aliases are free-form provider symbols; do NOT strip -EQ/-BE suffixes.
@@ -145,6 +156,13 @@ class InstrumentRegistry:
             raise SDKError(
                 f"instrument key collision: {key!r} maps to both {existing} and {instrument_id}"
             )
+        # A provider may rotate an option's native key when its instrument
+        # master is refreshed. Remove stale reverse entries before replacing
+        # the canonical mapping; otherwise old keys would resolve to the same
+        # instrument indefinitely and could be used for unintended requests.
+        for old_key, old_instrument in list(self._by_key.items()):
+            if old_instrument == instrument_id and old_key != key:
+                del self._by_key[old_key]
         self._by_key[key] = instrument_id
         self._by_instrument[instrument_id] = dict(meta)
 

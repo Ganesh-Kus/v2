@@ -44,14 +44,17 @@ class PaperBroker:
         self,
         starting_cash: Decimal | None = None,
         auto_fill: bool = True,
+        cache: TradingCache | None = None,
+        project_positions: bool = True,
     ) -> None:
         self.capabilities = paper_capabilities()
         self._auto_fill = auto_fill
+        self._project_positions = project_positions
         self._cash = starting_cash if starting_cash is not None else _PAPER_STARTING_CASH
         self._quotes: dict[str, Quote] = {}
         self._instruments: dict[str, Instrument] = {}
         self._orders: dict[str, Order] = {}
-        self._cache = TradingCache()
+        self._cache = cache or TradingCache()
         self._positions = PositionManager(self._cache)
         self._connected = False
         self.connect()  # paper broker is connected on construction
@@ -86,15 +89,23 @@ class PaperBroker:
             trigger_price=request.trigger_price,
             product_type=request.product_type,
             tag=request.tag,
+            target_price=request.target_price,
+            stop_loss_price=request.stop_loss_price,
+            trailing_jump=request.trailing_jump,
         )
+        if request.order_type in (OrderType.STOP, OrderType.STOP_LIMIT):
+            if request.trigger_price is None:
+                raise OrderRejectedError(f"{request.order_type.value} requires trigger_price")
+            if request.order_type is OrderType.STOP_LIMIT and request.price is None:
+                raise OrderRejectedError("STOP_LIMIT requires price")
         order = order.transition_to(OrderStatus.ACK)
         self._register(request.instrument)
-        if self._auto_fill:
-            fill_price = self._fill_price(request)
-            order = order.transition_to(OrderStatus.FILLED)
-            order = replace(order, price=fill_price, filled_quantity=request.quantity)
-            self._apply_fill(order)
-        self._orders[order_id.value] = order
+        if self._auto_fill and self._can_fill(order):
+            # Fill before publishing the order so a missing tape price cannot
+            # leave a phantom ACK order behind.
+            self._fill_order(order)
+        else:
+            self._orders[order_id.value] = order
         return order_id
 
     def cancel_order(self, order_id: OrderId) -> Order:
@@ -111,7 +122,14 @@ class PaperBroker:
         order = self._get_order(order_id)
         if order.status in (OrderStatus.FILLED, OrderStatus.CANCELLED, OrderStatus.REJECTED):
             raise OrderRejectedError(f"cannot modify order in {order.status.value} status")
-        modified = replace(order, price=request.price, quantity=request.quantity)
+        modified = replace(
+            order,
+            price=request.price,
+            quantity=request.quantity,
+            target_price=request.target_price,
+            stop_loss_price=request.stop_loss_price,
+            trailing_jump=request.trailing_jump,
+        )
         self._orders[order_id.value] = modified
         return modified
 
@@ -181,6 +199,14 @@ class PaperBroker:
             exchange=instrument.exchange.value,
             provider="paper",
         )
+        if self._auto_fill:
+            for order in list(self._orders.values()):
+                if (
+                    order.instrument.instrument_id == instrument.instrument_id
+                    and order.status is OrderStatus.ACK
+                    and self._can_fill(order)
+                ):
+                    self._fill_order(order)
 
     def get_quote(self, instrument: Instrument) -> Quote:
         quote = self._quotes.get(str(instrument.instrument_id))
@@ -215,7 +241,11 @@ class PaperBroker:
             end=end,
         )
 
-    def get_option_chain(self, underlying: Instrument) -> OptionChain:
+    def get_option_chain(
+        self,
+        underlying: Instrument,
+        expiry: object | None = None,
+    ) -> OptionChain:
         # Capability-loud per D-8: paper claims no option chain.
         raise CapabilityNotSupportedError("paper broker does not support option chains")
 
@@ -233,24 +263,72 @@ class PaperBroker:
     def _register(self, instrument: Instrument) -> None:
         self._instruments[str(instrument.instrument_id)] = instrument
 
-    def _fill_price(self, request: OrderRequest) -> Price:
-        if request.order_type == OrderType.LIMIT and request.price is not None:
-            return request.price
-        quote = self._quotes.get(str(request.instrument.instrument_id))
+    def _can_fill(self, order: Order) -> bool:
+        if order.order_type not in (OrderType.STOP, OrderType.STOP_LIMIT):
+            return True
+        quote = self._quotes.get(str(order.instrument.instrument_id))
+        trigger = order.trigger_price
+        if quote is None or trigger is None:
+            return False
+        if order.side is OrderSide.BUY:
+            return quote.ltp.value >= trigger.value
+        return quote.ltp.value <= trigger.value
+
+    def _fill_price(self, order: Order) -> Price:
+        if order.order_type in (OrderType.LIMIT, OrderType.STOP_LIMIT):
+            if order.price is None:
+                raise OrderRejectedError(f"{order.order_type.value} requires price")
+            return order.price
+        quote = self._quotes.get(str(order.instrument.instrument_id))
         if quote is None:
-            raise ValueError(
-                "market order requires a tape quote (seed with set_quote)"
-            )
+            raise ValueError("market or triggered stop order requires a tape quote")
         return quote.ltp
 
+    def _fill_order(self, order: Order) -> None:
+        filled = order.transition_to(OrderStatus.FILLED)
+        filled = replace(
+            filled,
+            price=self._fill_price(order),
+            filled_quantity=order.quantity,
+        )
+        cash_before = self._cash
+        cache_before = self._cache.snapshot()
+        try:
+            self._apply_fill(filled)
+        except Exception:
+            # Keep cash and OMS projection atomic if position application fails.
+            self._cash = cash_before
+            self._cache.restore(cache_before)
+            raise
+        self._orders[order.order_id.value] = filled
+
     def _apply_fill(self, order: Order) -> None:
-        """Update the cash ledger and project the position (D-21)."""
+        """Update the cash ledger and optionally project the position (D-21)."""
+        if order.price is None:
+            raise ValueError("filled paper order requires a price")
         notional = order.price.value * order.filled_quantity.value
         if order.side is OrderSide.BUY:
             self._cash -= notional
         else:
             self._cash += notional
-        self._positions.apply(order)
+        if self._project_positions:
+            self._positions.apply(order)
+
+    @property
+    def trading_cache(self) -> TradingCache:
+        """The broker-owned projection cache used by runtime boot."""
+        return self._cache
+
+    def configure_runtime_cache(self, cache: TradingCache) -> None:
+        """Use a runtime OMS cache while preserving existing projected state."""
+        if cache is self._cache:
+            self._project_positions = False
+            return
+        snapshot = self._cache.snapshot()
+        cache.restore(snapshot)
+        self._cache = cache
+        self._positions = PositionManager(cache)
+        self._project_positions = False
 
 
 __all__ = ["PaperBroker"]

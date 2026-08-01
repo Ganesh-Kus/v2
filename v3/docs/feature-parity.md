@@ -100,9 +100,9 @@ operational evidence against the v2 behavior.
 | Rows | Classification | Evidence / limitation |
 |---|---|---|
 | F1-F6, F24-F26, N1, N12, N14 | B | Canonical domain objects, order/fee/reconciliation/calendar semantics, typed errors, serialization, and capability behavior have bounded v3 contract coverage. Full v2 edge-case equivalence is not claimed. |
-| F7-F11, F14, F17-F18, F21-F23, F27, N10 | B | Basic SDK, scanner/strategy, streaming wrapper, replay/backtest, paper, interfaces, event log, and fail-closed lifecycle flows are exercised. Provider-specific and operational breadth remains outside the bounded tests. |
-| F12-F13, F15-F16, F28, N2-N9, N11, N13 | C | Contract surfaces and focused tests exist, but execution/OMS durability, analytics/datalake depth, broker operations, token/rate/retry/transport failure breadth, observability, and concurrency stress are not equivalent to the full v2 surface. |
-| F19-F20 | C | Dhan and Upstox satisfy the v3 adapter contracts, but v2's deeper broker extensions, wire/protocol edge cases, websocket recovery, partial fills, and auxiliary APIs remain only partially represented. |
+| F7-F11, F14, F17-F18, F21-F23, F27, N9-N10 | B | Basic SDK, scanner/strategy, streaming wrapper, replay/backtest, paper, interfaces, event log, configured paper risk/kill-switch gating, and fail-closed lifecycle flows are exercised. Provider-specific and operational breadth remains outside the bounded tests. |
+| F12-F13, F15-F16, F28, N2-N8, N11, N13 | C | Contract surfaces and focused tests exist, but execution/OMS durability, analytics/datalake depth, broker operations, token/rate/retry/transport failure breadth, observability, and concurrency stress are not equivalent to the full v2 surface. The canonical paper boot now wires configured risk limits and one position projection cache; durable/distributed guarantees remain open. |
+| F19-F20 | C | Dhan and Upstox satisfy the v3 adapter contracts, but v2's deeper broker extensions, wire/protocol edge cases, websocket recovery, partial fills, and auxiliary APIs remain only partially represented. Boot requires explicit provider injection and rejects provider/config mismatches; concrete live transport/token wiring remains open. |
 | P1-P4, E1-E4 | B | Cross-provider types, clean-room isolation, and the full paper session smoke are green. These establish v3 contract/flow parity, not production equivalence for every v2 provider behavior. |
 
 ### Production parity status
@@ -112,7 +112,7 @@ until v3 has differential tests or controlled operational evidence covering the
 legacy v2 behaviors, including:
 
 1. Dhan/Upstox advanced extensions and provider wire/websocket edge cases;
-2. durable/distributed idempotency, persistent order state, and concrete risk wiring;
+2. durable/distributed idempotency and persistent order state; configured paper risk wiring is now covered locally, while live-provider risk composition remains open;
 3. analytics/datalake algorithmic depth and corporate-action behavior;
 4. token refresh, rate-limit, retry, circuit-breaker, and transport failure matrices;
 5. audit/tracing/metrics behavior under realistic runtime load; and

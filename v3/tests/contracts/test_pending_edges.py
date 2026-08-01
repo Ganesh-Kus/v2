@@ -203,6 +203,18 @@ def test_wire_bulk_registration_is_atomic_on_collision() -> None:
     assert registry.reverse_instrument_key("NSE_EQ|BASE") == InstrumentId.equity("NSE", "BASE")
 
 
+def test_wire_bulk_replacement_removes_stale_provider_key() -> None:
+    registry = InstrumentRegistry()
+    instrument = InstrumentId.equity("NSE", "RELIANCE")
+    registry.register_bulk([{"symbol": "RELIANCE", "exchange": "NSE", "key": "old-key"}])
+
+    registry.register_bulk([{"symbol": "RELIANCE", "exchange": "NSE", "key": "new-key"}])
+
+    assert registry.reverse_instrument_key("old-key") is None
+    assert registry.reverse_instrument_key("new-key") == instrument
+    assert registry.provider_key(instrument) == "new-key"
+
+
 # ---------------------------------------------------------------------------
 # Infrastructure failure and fallback paths
 # ---------------------------------------------------------------------------

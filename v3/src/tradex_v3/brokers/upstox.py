@@ -9,13 +9,16 @@ transport it is capability-loud: market-data/order/portfolio calls raise
 
 from __future__ import annotations
 
-from datetime import datetime
+from collections.abc import Callable, Iterable, Mapping
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from tradex_v3.adapters.capabilities import require_capability, upstox_capabilities
 from tradex_v3.adapters.wire import InstrumentRegistry
+from tradex_v3.brokers.upstox_client import UpstoxApiClient
+from tradex_v3.brokers.upstox_instruments import load_upstox_rows
 from tradex_v3.domain.enums import Timeframe
-from tradex_v3.domain.errors import BrokerUnavailableError
+from tradex_v3.domain.errors import BrokerUnavailableError, CapabilityNotSupportedError
 from tradex_v3.domain.execution import (
     AccountSnapshot,
     Order,
@@ -27,6 +30,7 @@ from tradex_v3.domain.instruments import Equity, Instrument
 from tradex_v3.domain.market import Depth, HistoricalSeries, Quote
 from tradex_v3.domain.options import OptionChain
 from tradex_v3.domain.value_objects import InstrumentId, OrderId, Price
+from tradex_v3.infra.token_lifecycle import TokenLifecyclePort
 
 _UPSTOX_UNIVERSE = ("RELIANCE", "TCS", "INFY", "HDFCBANK", "NIFTY")
 
@@ -44,7 +48,35 @@ class UpstoxBroker:
         self._transport = transport
         self._wire = wire
         self._registry = registry or InstrumentRegistry()
+        self._loaded_instruments: list[Instrument] = []
         self._connected = False
+
+    @classmethod
+    def from_fetch(
+        cls,
+        *,
+        fetch: Callable[..., tuple[int, Any]],
+        registry: InstrumentRegistry | None = None,
+        access_token: str = "",
+        token_manager: TokenLifecyclePort | None = None,
+        base_url: str = "https://api.upstox.com/v2",
+        base_hft: str = "https://api-hft.upstox.com/v3",
+        base_v3: str = "https://api.upstox.com/v3",
+        **http_options: Any,
+    ) -> UpstoxBroker:
+        """Build an Upstox adapter over an injected resilient HTTP fetch."""
+        resolved_registry = registry or InstrumentRegistry()
+        client = UpstoxApiClient.from_fetch(
+            fetch=fetch,
+            registry=resolved_registry,
+            access_token=access_token,
+            token_manager=token_manager,
+            base_url=base_url,
+            base_hft=base_hft,
+            base_v3=base_v3,
+            **http_options,
+        )
+        return cls(transport=client, registry=resolved_registry)
 
     # -- lifecycle -----------------------------------------------------------------
 
@@ -124,25 +156,52 @@ class UpstoxBroker:
         self._require()
         return self._transport.history(instrument, timeframe, start, end)
 
-    def get_option_chain(self, underlying: Instrument) -> OptionChain:
+    def get_option_chain(
+        self,
+        underlying: Instrument,
+        expiry: date | str | None = None,
+    ) -> OptionChain:
         require_capability(self.capabilities, "supports_option_chain")
+        if expiry is None:
+            raise CapabilityNotSupportedError(
+                "Upstox option-chain requests require an explicit expiry"
+            )
         self._require()
-        return self._transport.get_option_chain(underlying)
+        return self._transport.get_option_chain(underlying, expiry)
 
     def search(self, query: str) -> list[Instrument]:
         q = query.strip().upper()
-        return [i for i in self._universe() if q in i.symbol.upper()]
+        universe = self._universe()
+        return [i for i in universe if q in i.symbol.upper()]
 
     # -- instruments ------------------------------------------------------------------
 
-    def load_instruments(self) -> None:
+    def load_instruments(
+        self,
+        rows: Iterable[Mapping[str, Any]] | None = None,
+    ) -> None:
+        """Load decoded Upstox instrument rows or the deterministic fallback.
+
+        HTTP download/authentication remains injected at the application edge;
+        this method only owns canonicalization and registry population.
+        """
+        if rows is not None:
+            self._loaded_instruments = load_upstox_rows(rows, self._registry)
+            return
         for symbol in _UPSTOX_UNIVERSE:
             iid = InstrumentId.equity("NSE", symbol)
             self._registry.register(iid, {"key": f"NSE:{symbol}"})
             self._registry.add_alias(symbol, iid)
 
+    @property
+    def registry(self) -> InstrumentRegistry:
+        return self._registry
+
     def _universe(self) -> list[Instrument]:
-        return [Equity.of("NSE", s) for s in _UPSTOX_UNIVERSE]
+        fallback = [Equity.of("NSE", s) for s in _UPSTOX_UNIVERSE]
+        by_id = {str(item.instrument_id): item for item in fallback}
+        by_id.update({str(item.instrument_id): item for item in self._loaded_instruments})
+        return list(by_id.values())
 
     # -- extensions (D-16) ---------------------------------------------------------------
 
@@ -160,7 +219,7 @@ class UpstoxBroker:
         self,
         request: OrderRequest,
         slices: int,
-        interval: object | None,
+        interval: timedelta | None,
     ) -> list[OrderId]:
         require_capability(self.capabilities, "supports_slice_order")
         self._require()

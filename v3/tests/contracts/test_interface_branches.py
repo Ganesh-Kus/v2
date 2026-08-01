@@ -128,9 +128,7 @@ def test_cli_scanner_subcommand(capsys) -> None:
 
 class _RunningAggregate:
     def check(self) -> ComponentHealth:
-        return ComponentHealth(
-            component_id="aggregate", state=ComponentState.RUNNING, details={}
-        )
+        return ComponentHealth(component_id="aggregate", state=ComponentState.RUNNING, details={})
 
 
 class _ErrorAggregate:
@@ -203,9 +201,7 @@ def test_health_serve_forever_round_trip() -> None:
     probe.close()
 
     app = HealthApp(aggregate=_RunningAggregate())
-    thread = threading.Thread(
-        target=app.serve_forever, args=("127.0.0.1", port), daemon=True
-    )
+    thread = threading.Thread(target=app.serve_forever, args=("127.0.0.1", port), daemon=True)
     thread.start()
     try:
         conn = None

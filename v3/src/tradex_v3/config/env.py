@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import os
+from decimal import Decimal
 
 from tradex_v3.config.schema import (
     AppConfig,
     BrokerConfig,
     LoggingConfig,
     ObservabilityConfig,
+    PersistenceConfig,
     RiskConfig,
 )
 
@@ -21,6 +23,7 @@ _ALLOWLIST = {
     "RISK_MAX_ORDER_NOTIONAL": "risk_max_order_notional",
     "LOGGING_LEVEL": "logging_level",
     "OBSERVABILITY_ENABLED": "observability_enabled",
+    "PERSISTENCE_PATH": "persistence_path",
 }
 
 
@@ -49,7 +52,7 @@ def from_env(prefix: str = "TRADEX_") -> AppConfig:
                 else False
             ),
             max_order_notional=(
-                float(values["risk_max_order_notional"])
+                Decimal(values["risk_max_order_notional"])
                 if "risk_max_order_notional" in values
                 else None
             ),
@@ -62,6 +65,7 @@ def from_env(prefix: str = "TRADEX_") -> AppConfig:
                 else True
             )
         ),
+        persistence=PersistenceConfig(path=values.get("persistence_path")),
     )
 
 

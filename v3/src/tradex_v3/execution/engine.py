@@ -9,6 +9,7 @@ risk gate runs — WS-L must wire the real risk manager before any live use.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any, Protocol, runtime_checkable
 
 from tradex_v3.domain.enums import OrderStatus
@@ -38,6 +39,53 @@ class RiskManager(Protocol):
     def check_order(
         self, request: OrderRequest, context: object | None = None
     ) -> RiskCheckResult: ...
+
+
+class DefaultRiskManager:
+    """Minimal fail-closed runtime risk gate (N9, D-25).
+
+    The boot path supplies this manager so configured kill-switch and notional
+    limits are enforced before a fill source is called. Market orders cannot be
+    sized against a notional limit without a known price and are rejected when
+    such a limit is configured.
+    """
+
+    def __init__(
+        self,
+        *,
+        kill_switch_default: bool = False,
+        max_order_notional: Decimal | float | None = None,
+    ) -> None:
+        self._kill_switch = kill_switch_default
+        self._max_order_notional = (
+            Decimal(str(max_order_notional)) if max_order_notional is not None else None
+        )
+        self._kill_reason = "configured default" if kill_switch_default else ""
+
+    def check_order(self, request: OrderRequest, context: object | None = None) -> RiskCheckResult:
+        del context
+        if self._kill_switch:
+            return RiskCheckResult(
+                approved=False,
+                reason=f"kill switch active: {self._kill_reason or 'manual halt'}",
+            )
+        if self._max_order_notional is not None:
+            if request.price is None:
+                return RiskCheckResult(
+                    approved=False,
+                    reason="order notional cannot be evaluated without a price",
+                )
+            notional = abs(request.price.value * request.quantity.value)
+            if notional > self._max_order_notional:
+                return RiskCheckResult(
+                    approved=False,
+                    reason=(f"order notional {notional} exceeds limit {self._max_order_notional}"),
+                )
+        return RiskCheckResult(approved=True)
+
+    def activate_kill_switch(self, reason: str = "") -> None:
+        self._kill_switch = True
+        self._kill_reason = reason or "manual halt"
 
 
 # ---------------------------------------------------------------------------
@@ -189,20 +237,17 @@ class ExecutionEngine:
         """Compare local state vs broker snapshots (F25, D-20). Side-effect free."""
         drifts: list[DriftItem] = []
         if broker_orders is not None:
-            drifts.extend(
-                self._reconciler.compare_orders(self._store.all_orders(), broker_orders)
-            )
+            drifts.extend(self._reconciler.compare_orders(self._store.all_orders(), broker_orders))
         if broker_positions is not None:
             local = local_positions
             if local is None and self._position_cache is not None:
                 local = self._position_cache.all_positions()
-            drifts.extend(
-                self._reconciler.compare_positions(local or [], broker_positions)
-            )
+            drifts.extend(self._reconciler.compare_positions(local or [], broker_positions))
         return drifts
 
 
 __all__ = [
+    "DefaultRiskManager",
     "ExecutionEngine",
     "IdempotencyDuplicate",
     "IdempotencyGuard",

@@ -8,7 +8,7 @@ adapter (test-enforced).
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Protocol, runtime_checkable
 
 from tradex_v3.adapters.capabilities import BrokerCapabilities
@@ -59,7 +59,11 @@ class BrokerAdapter(Protocol):
         start: datetime,
         end: datetime,
     ) -> HistoricalSeries: ...
-    def get_option_chain(self, underlying: Instrument) -> OptionChain: ...
+    def get_option_chain(
+        self,
+        underlying: Instrument,
+        expiry: date | str | None = None,
+    ) -> OptionChain: ...
     def search(self, query: str) -> list[Instrument]: ...
 
     # instruments
@@ -77,7 +81,7 @@ class ExtensionAdapter(BrokerAdapter, Protocol):
         self,
         request: OrderRequest,
         slices: int,
-        interval: object | None,
+        interval: timedelta | None,
     ) -> list[OrderId]: ...
     def submit_edis(self, request: OrderRequest) -> OrderId: ...
 

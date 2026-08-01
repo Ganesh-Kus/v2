@@ -6,6 +6,7 @@ import random
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 _RETRYABLE_STATUSES = frozenset({408, 429, 500, 502, 503, 504})
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -37,7 +38,7 @@ class RetryableHttpClient:
     def __init__(
         self,
         config: RetryConfig,
-        send: Callable[[str, str], tuple[int, object]] | None = None,
+        send: Callable[..., tuple[int, Any]] | None = None,
     ) -> None:
         self._config = config
         self._send = send

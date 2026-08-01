@@ -74,6 +74,9 @@ def _pending_from_request(
         trigger_price=request.trigger_price,
         product_type=request.product_type,
         tag=request.tag,
+        target_price=request.target_price,
+        stop_loss_price=request.stop_loss_price,
+        trailing_jump=request.trailing_jump,
     )
 
 
@@ -159,9 +162,7 @@ class ReplayFillSource:
         self,
         recorded_fills: Mapping[CorrelationId | str, Order] | None = None,
     ) -> None:
-        self._fills: dict[str, Order] = {
-            _corr_key(k): o for k, o in (recorded_fills or {}).items()
-        }
+        self._fills: dict[str, Order] = {_corr_key(k): o for k, o in (recorded_fills or {}).items()}
 
     def submit(self, request: OrderRequest) -> Order:
         if request.correlation_id is None:

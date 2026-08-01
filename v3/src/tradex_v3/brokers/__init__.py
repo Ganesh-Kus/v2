@@ -6,7 +6,15 @@ truthful ``capabilities`` table.
 """
 
 from tradex_v3.brokers.dhan import DhanBroker
+from tradex_v3.brokers.dhan_client import DhanApiClient
 from tradex_v3.brokers.paper import PaperBroker
 from tradex_v3.brokers.upstox import UpstoxBroker
+from tradex_v3.brokers.upstox_client import UpstoxApiClient
 
-__all__ = ["DhanBroker", "PaperBroker", "UpstoxBroker"]
+__all__ = [
+    "DhanApiClient",
+    "DhanBroker",
+    "PaperBroker",
+    "UpstoxApiClient",
+    "UpstoxBroker",
+]

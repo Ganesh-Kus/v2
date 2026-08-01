@@ -11,7 +11,7 @@ from __future__ import annotations
 import ast
 import pathlib
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -67,6 +67,19 @@ def _request(correlation_id: CorrelationId | None = None) -> OrderRequest:
         quantity=Quantity(value=Decimal("10")),
         price=Price(value=Decimal("100")),
         correlation_id=correlation_id,
+    )
+
+
+def _super_request() -> OrderRequest:
+    return OrderRequest(
+        instrument=_eq(),
+        side=OrderSide.BUY,
+        order_type=OrderType.LIMIT,
+        quantity=Quantity(value=Decimal("10")),
+        price=Price(value=Decimal("100")),
+        target_price=Price(value=Decimal("110")),
+        stop_loss_price=Price(value=Decimal("95")),
+        trailing_jump=Price(value=Decimal("2")),
     )
 
 
@@ -174,7 +187,11 @@ class _ParityTransport:
     ) -> HistoricalSeries:
         return self._series
 
-    def get_option_chain(self, underlying: Instrument) -> OptionChain:
+    def get_option_chain(
+        self,
+        underlying: Instrument,
+        expiry: date | str | None = None,
+    ) -> OptionChain:
         return self._chain
 
     # extensions
@@ -279,14 +296,14 @@ def test_portfolio_return_types_identical(factory: Callable[[], BrokerAdapter]) 
 def test_option_chain_capability_loud_difference() -> None:
     # Dhan/Upstox claim option chains; paper does not (D-8).
     assert isinstance(_dhan().get_option_chain(_eq()), OptionChain)
-    assert isinstance(_upstox().get_option_chain(_eq()), OptionChain)
+    assert isinstance(_upstox().get_option_chain(_eq(), date(2026, 8, 27)), OptionChain)
     with pytest.raises(CapabilityNotSupportedError):
         _paper().get_option_chain(_eq())
 
 
 def test_extension_return_types_identical() -> None:
     dhan = _dhan()
-    assert isinstance(dhan.submit_super_order(_request()), OrderId)
+    assert isinstance(dhan.submit_super_order(_super_request()), OrderId)
     assert isinstance(dhan.submit_forever_order(_request()), OrderId)
     assert all(isinstance(oid, OrderId) for oid in dhan.submit_slice_order(_request(), 3, None))
     assert isinstance(dhan.submit_edis(_request()), OrderId)

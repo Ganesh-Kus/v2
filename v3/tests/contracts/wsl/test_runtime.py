@@ -169,15 +169,15 @@ def test_boot_live_requires_explicit_enable() -> None:
         boot(live_cfg)
 
 
-def test_boot_live_with_enable() -> None:
+def test_boot_live_with_paper_is_rejected() -> None:
     live_cfg = AppConfig(
         environment="LIVE",
         broker=BrokerConfig(name="paper", environment="LIVE"),
         risk=RiskConfig(kill_switch_default=False),
         live_enabled=True,
     )
-    ctx = boot(live_cfg)
-    assert ctx.config.environment == "LIVE"
+    with pytest.raises(SDKError, match="non-paper broker"):
+        boot(live_cfg)
 
 
 def test_boot_rejects_unknown_environment() -> None:

@@ -238,9 +238,7 @@ def test_ack_order_never_applies_position() -> None:
 
 def test_risk_deny_with_empty_reason_uses_default() -> None:
     class _Deny:
-        def check_order(
-            self, request: OrderRequest, context: object = None
-        ) -> RiskCheckResult:
+        def check_order(self, request: OrderRequest, context: object = None) -> RiskCheckResult:
             return RiskCheckResult(approved=False)
 
     engine = ExecutionEngine(fill_source=_SpyFillSource(), risk_manager=_Deny())

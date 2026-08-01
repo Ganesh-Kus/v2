@@ -184,7 +184,9 @@ class MarketService:
         start: datetime,
         end: datetime,
     ) -> HistoricalSeries: ...
-    def option_chain(self, underlying: Instrument) -> OptionChain: ...
+    def option_chain(
+        self, underlying: Instrument, expiry: date | str | None = None
+    ) -> OptionChain: ...
     def search(self, query: str) -> list[Instrument]: ...
 ```
 
@@ -340,7 +342,16 @@ class OrderRequest:
     product_type: ProductType = ProductType.INTRADAY
     correlation_id: CorrelationId | None = None
     tag: str | None = None
+    # Dhan super-order extension fields; ordinary orders leave these unset.
+    target_price: Price | None = None
+    stop_loss_price: Price | None = None
+    trailing_jump: Price | None = None
 ```
+
+For Dhan super-orders, `price`, `target_price`, and `stop_loss_price` are required.
+Protective prices are side-aware: BUY requires `stop_loss_price < price < target_price`;
+SELL requires `target_price < price < stop_loss_price`. Invalid requests are rejected before
+provider I/O.
 
 ### 6.8 Supporting return types
 
@@ -388,7 +399,9 @@ class Signal:
 
 @dataclass(frozen=True)
 class StrategyContext:
-    session: "TradingSession"
+    # Runtime reference is intentionally opaque at the domain boundary; the
+    # implementation uses Any to avoid a domain-to-SDK import cycle.
+    session: Any
     position: Position | None = None
     balance: Money | None = None
 
@@ -428,10 +441,11 @@ class AccountSnapshot:
     equity: Money | None = None
 ```
 
-Contract note: `StrategyContext`, `Signal`, and `ScannerDefinition` field schemas are ratified at
-Phase 7 (strategy and scanner API); the shapes above are the committed baseline. `StreamService`,
-`AnalyticsService`, and `ExtensionService` method sets are PENDING (see
-[08-api-decisions.md](08-api-decisions.md) P-2/P-3).
+Contract note: `Signal`, `Condition`, and `ScannerDefinition` field schemas are implemented as
+ the committed Phase 7 baseline. `StrategyContext` is implemented with an intentionally opaque
+ `Any` session reference to avoid a domain-to-SDK import cycle; a typed protocol boundary remains
+ a future non-blocking follow-up. `StreamService`, `AnalyticsService`, and `ExtensionService`
+ method sets are ratified in [08-api-decisions.md](08-api-decisions.md) D-15/D-16.
 
 ## 7. Lifecycle rules
 

@@ -56,9 +56,9 @@ class PositionManager:
             if new_qty == 0:
                 avg = Decimal(0)
             else:
-                avg = (
-                    pos.avg_price.value * abs(old_qty) + fill.price.value * abs(signed)
-                ) / abs(new_qty)
+                avg = (pos.avg_price.value * abs(old_qty) + fill.price.value * abs(signed)) / abs(
+                    new_qty
+                )
             realized = pos.realized_pnl
         else:
             # reducing / flipping — realize PnL on the closed qty

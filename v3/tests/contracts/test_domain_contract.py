@@ -38,6 +38,7 @@ from tradex_v3.domain import (
     PortfolioSnapshot,
     Position,
     Price,
+    ProductType,
     Quantity,
     Quote,
     ScannerResult,
@@ -220,6 +221,61 @@ def test_depth_serialization_round_trip() -> None:
 def test_order_serialization_round_trip() -> None:
     order = _order().transition_to(OrderStatus.PENDING)
     assert Order.from_dict(order.to_dict()) == order
+
+
+def test_order_historical_positional_constructor_preserves_filled_quantity() -> None:
+    order = Order(
+        OrderId(value="positional-1"),
+        Equity.of("NSE", "RELIANCE"),
+        OrderSide.BUY,
+        OrderType.MARKET,
+        Quantity(value=Decimal("10")),
+        None,
+        TimeInForce.DAY,
+        OrderStatus.FILLED,
+        None,
+        None,
+        ProductType.INTRADAY,
+        None,
+        Quantity(value=Decimal("10")),
+    )
+    assert order.filled_quantity == Quantity(value=Decimal("10"))
+    assert order.target_price is None
+    assert order.stop_loss_price is None
+    assert order.trailing_jump is None
+
+
+def test_order_extension_fields_survive_serialization_and_transition() -> None:
+    request = OrderRequest(
+        instrument=Equity.of("NSE", "RELIANCE"),
+        side=OrderSide.BUY,
+        order_type=OrderType.LIMIT,
+        quantity=Quantity(value=Decimal("10")),
+        price=Price(value=Decimal("100")),
+        target_price=Price(value=Decimal("110")),
+        stop_loss_price=Price(value=Decimal("95")),
+        trailing_jump=Price(value=Decimal("2")),
+    )
+    restored_request = OrderRequest.from_dict(request.to_dict())
+    assert restored_request == request
+    order = Order(
+        order_id=OrderId(value="super-1"),
+        instrument=request.instrument,
+        side=request.side,
+        order_type=request.order_type,
+        quantity=request.quantity,
+        price=request.price,
+        time_in_force=request.time_in_force,
+        status=OrderStatus.PENDING,
+        target_price=request.target_price,
+        stop_loss_price=request.stop_loss_price,
+        trailing_jump=request.trailing_jump,
+    )
+    assert Order.from_dict(order.to_dict()) == order
+    transitioned = order.transition_to(OrderStatus.ACK)
+    assert transitioned.target_price == request.target_price
+    assert transitioned.stop_loss_price == request.stop_loss_price
+    assert transitioned.trailing_jump == request.trailing_jump
 
 
 # ---------------------------------------------------------------------------

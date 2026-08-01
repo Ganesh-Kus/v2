@@ -59,6 +59,12 @@ class OrderRequest(Serializable):
     product_type: ProductType = ProductType.INTRADAY
     correlation_id: CorrelationId | None = None
     tag: str | None = None
+    # Optional broker-extension legs. Ordinary orders leave these unset;
+    # Dhan super-orders require target and stop-loss explicitly so the adapter
+    # never invents protective prices from a single trigger value.
+    target_price: Price | None = None
+    stop_loss_price: Price | None = None
+    trailing_jump: Price | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +87,11 @@ class Order(Serializable):
     product_type: ProductType = ProductType.INTRADAY
     tag: str | None = None
     filled_quantity: Quantity = field(default_factory=lambda: Quantity(value=Decimal("0")))
+    # Optional broker-extension legs follow the historical positional fields
+    # so existing Order(...) callers keep binding filled_quantity correctly.
+    target_price: Price | None = None
+    stop_loss_price: Price | None = None
+    trailing_jump: Price | None = None
 
     def transition_to(self, new_status: OrderStatus) -> Order:
         allowed = _LEGAL_TRANSITIONS.get(self.status, frozenset())
@@ -99,6 +110,9 @@ class Order(Serializable):
             trigger_price=self.trigger_price,
             product_type=self.product_type,
             tag=self.tag,
+            target_price=self.target_price,
+            stop_loss_price=self.stop_loss_price,
+            trailing_jump=self.trailing_jump,
             filled_quantity=self.filled_quantity,
         )
 
