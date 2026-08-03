@@ -1,0 +1,6 @@
+{
+  "name": "QuantPro Strategy Studio",
+  "description": "TradingView-style quantitative backtesting, custom indicators (ALMA, UT Bot, GainzAlgo), Indian derivatives charting, and strategy performance analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

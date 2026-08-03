@@ -20,9 +20,11 @@ from domain.value_objects import (
     Price,
     Quantity,
 )
+from plugins.brokers.common.constants import DEFAULT_CURRENCY
 from plugins.brokers.common.instruments import InMemoryInstrumentResolver
 from plugins.brokers.common.quote_normalize import normalize_quote
 from plugins.brokers.common.wire import BaseWireAdapter
+from plugins.brokers.dhan.constants import DHAN_SEGMENT_BY_EXCHANGE
 from shared.errors import MappingError
 
 
@@ -32,6 +34,7 @@ def _corr(raw: object) -> CorrelationId:
         return CorrelationId(value=UUID(text))
     except (ValueError, AttributeError):
         return CorrelationId(value=uuid5(NAMESPACE_URL, text or "dhan-unknown"))
+
 
 _STATUS: dict[str, OrderStatus] = {
     "TRANSIT": OrderStatus.SUBMITTED,
@@ -62,19 +65,6 @@ _PRODUCT_TYPE_DHAN: dict[ProductType, str] = {
     ProductType.COVER_ORDER: "CO",
 }
 
-_DHAN_SEGMENT: dict[str, str] = {
-    "NSE": "NSE_EQ",
-    "NFO": "NSE_FNO",
-    "BFO": "BSE_FNO",
-    "MCX": "MCX_COMM",
-    "NSE_COMM": "NSE_COMM",
-    "BSE": "BSE_EQ",
-    "CDS": "NSE_CURRENCY",
-    "BCD": "BSE_CURRENCY",
-    "IDX": "IDX_I",
-    "INDEX": "IDX_I",
-}
-
 
 class DhanWire:
     def __init__(self, client_id: str | None = None) -> None:
@@ -91,7 +81,7 @@ class DhanWire:
             if seg:
                 return seg
         exchange = instrument_id.value.split(":")[0] if ":" in instrument_id.value else "NSE"
-        return _DHAN_SEGMENT.get(exchange, "NSE_EQ")
+        return DHAN_SEGMENT_BY_EXCHANGE.get(exchange, DHAN_SEGMENT_BY_EXCHANGE["NSE"])
 
     def get_instrument_type(self, instrument_id: InstrumentId) -> str:
         """Return the Dhan instrument type string for history API payloads."""
@@ -307,7 +297,9 @@ class DhanWire:
             time_in_force=TimeInForce.DAY,
             status=status if status != OrderStatus.PENDING else OrderStatus.SUBMITTED,
             correlation_id=_corr(row.get("correlationId") or row.get("orderId")),
-            filled_quantity=Quantity(value=Decimal(str(row.get("filledQty", row.get("tradedQuantity", 0))))),
+            filled_quantity=Quantity(
+                value=Decimal(str(row.get("filledQty", row.get("tradedQuantity", 0))))
+            ),
         )
 
     def to_position(self, native: Mapping[str, Any]) -> Position:
@@ -320,18 +312,20 @@ class DhanWire:
             instrument_id=self._canon_iid(sec),
             quantity=Quantity(value=qty),
             avg_price=Price(value=avg),
-            realized_pnl=Money(amount=pnl, currency="INR"),
-            unrealized_pnl=Money(amount=upnl, currency="INR"),
+            realized_pnl=Money(amount=pnl, currency=DEFAULT_CURRENCY),
+            unrealized_pnl=Money(amount=upnl, currency=DEFAULT_CURRENCY),
         )
 
     def to_account(self, native: Mapping[str, Any]) -> Account:
         row = native.get("data", native) if isinstance(native.get("data"), Mapping) else native
         avail = row.get("availabelBalance", row.get("availableBalance", row.get("sodLimit", 0)))
-        cash = Money(amount=Decimal(str(avail)), currency="INR")
+        cash = Money(amount=Decimal(str(avail)), currency=DEFAULT_CURRENCY)
         return Account(
             account_id=AccountId(value="dhan"),
             balance=cash,
-            margin=Money(amount=Decimal(str(row.get("utilizedMargin", 0))), currency="INR"),
+            margin=Money(
+                amount=Decimal(str(row.get("utilizedMargin", 0))), currency=DEFAULT_CURRENCY
+            ),
             equity=cash,
         )
 

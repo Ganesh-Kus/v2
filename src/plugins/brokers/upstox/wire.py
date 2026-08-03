@@ -20,21 +20,12 @@ from domain.value_objects import (
     Price,
     Quantity,
 )
+from plugins.brokers.common.constants import DEFAULT_CURRENCY
 from plugins.brokers.common.instruments import InMemoryInstrumentResolver
 from plugins.brokers.common.quote_normalize import normalize_quote
 from plugins.brokers.common.wire import BaseWireAdapter
+from plugins.brokers.upstox.constants import UPSTOX_SEGMENT_BY_EXCHANGE
 from shared.errors import MappingError
-
-_UPSTOX_SEGMENT: dict[str, str] = {
-    "NSE": "NSE_EQ",
-    "NFO": "NSE_FO",
-    "BFO": "BSE_FO",
-    "MCX": "MCX_FO",
-    "BSE": "BSE_EQ",
-    "CDS": "NCD_FO",
-    "BCD": "BCD_FO",
-    "IDX": "NSE_INDEX",
-}
 
 # Upstox has no distinct "MARGIN" product beyond MTF — ProductType.MARGIN is
 # intentionally unmapped here and raises from_place_command() if used.
@@ -80,7 +71,7 @@ class UpstoxWire:
             if seg:
                 return seg
         exchange = instrument_id.value.split(":")[0] if ":" in instrument_id.value else "NSE"
-        return _UPSTOX_SEGMENT.get(exchange, "NSE_EQ")
+        return UPSTOX_SEGMENT_BY_EXCHANGE.get(exchange, UPSTOX_SEGMENT_BY_EXCHANGE["NSE"])
 
     def instrument_key(self, instrument_id: InstrumentId) -> str:
         # Only the spot index itself resolves from the shared registry — a
@@ -167,10 +158,16 @@ class UpstoxWire:
         ``_extract_row`` for how the mismatch case is actually handled.
         """
         exchange = instrument_id.value.split(":")[0] if ":" in instrument_id.value else "NSE"
-        symbol = instrument_id.value.split(":", 1)[1] if ":" in instrument_id.value else instrument_id.value
-        return f"{_UPSTOX_SEGMENT.get(exchange, 'NSE_EQ')}:{symbol}"
+        symbol = (
+            instrument_id.value.split(":", 1)[1]
+            if ":" in instrument_id.value
+            else instrument_id.value
+        )
+        return f"{UPSTOX_SEGMENT_BY_EXCHANGE.get(exchange, UPSTOX_SEGMENT_BY_EXCHANGE['NSE'])}:{symbol}"
 
-    def _extract_row(self, native: Mapping[str, Any], instrument_id: InstrumentId) -> Mapping[str, Any]:
+    def _extract_row(
+        self, native: Mapping[str, Any], instrument_id: InstrumentId
+    ) -> Mapping[str, Any]:
         """Extract this instrument's row from a REST quote/ltp/depth response.
 
         Upstox nests the row under ``data`` keyed by ITS OWN native
@@ -284,12 +281,22 @@ class UpstoxWire:
     def to_order(self, native: Mapping[str, Any]) -> Order:
         row = native.get("data", native) if isinstance(native.get("data"), Mapping) else native
         status = self.to_order_status(str(row.get("status", "open")))
-        side = OrderSide.BUY if str(row.get("transaction_type", "BUY")).upper() == "BUY" else OrderSide.SELL
-        otype = OrderType.LIMIT if str(row.get("order_type", "")).upper() == "LIMIT" else OrderType.MARKET
+        side = (
+            OrderSide.BUY
+            if str(row.get("transaction_type", "BUY")).upper() == "BUY"
+            else OrderSide.SELL
+        )
+        otype = (
+            OrderType.LIMIT
+            if str(row.get("order_type", "")).upper() == "LIMIT"
+            else OrderType.MARKET
+        )
         price_raw = row.get("price")
         return Order(
             order_id=OrderId(value=str(row.get("order_id"))),
-            instrument_id=self._canon_iid(str(row.get("instrument_token", row.get("tradingsymbol", "")))),
+            instrument_id=self._canon_iid(
+                str(row.get("instrument_token", row.get("tradingsymbol", "")))
+            ),
             side=side,
             order_type=otype,
             quantity=Quantity(value=Decimal(str(row.get("quantity", 0)))),
@@ -310,19 +317,23 @@ class UpstoxWire:
             instrument_id=self._canon_iid(key),
             quantity=Quantity(value=qty),
             avg_price=Price(value=avg),
-            realized_pnl=Money(amount=pnl, currency="INR"),
-            unrealized_pnl=Money(amount=upnl, currency="INR"),
+            realized_pnl=Money(amount=pnl, currency=DEFAULT_CURRENCY),
+            unrealized_pnl=Money(amount=upnl, currency=DEFAULT_CURRENCY),
         )
 
     def to_account(self, native: Mapping[str, Any]) -> Account:
         data = native.get("data", native) if isinstance(native.get("data"), Mapping) else native
         equity = data.get("equity", data) if isinstance(data, Mapping) else {}
-        avail = equity.get("available_margin", equity.get("available_balance", 0)) if isinstance(equity, Mapping) else 0
-        cash = Money(amount=Decimal(str(avail)), currency="INR")
+        avail = (
+            equity.get("available_margin", equity.get("available_balance", 0))
+            if isinstance(equity, Mapping)
+            else 0
+        )
+        cash = Money(amount=Decimal(str(avail)), currency=DEFAULT_CURRENCY)
         return Account(
             account_id=AccountId(value="upstox"),
             balance=cash,
-            margin=Money(amount=Decimal(0), currency="INR"),
+            margin=Money(amount=Decimal(0), currency=DEFAULT_CURRENCY),
             equity=cash,
         )
 

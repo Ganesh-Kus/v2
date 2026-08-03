@@ -8,12 +8,13 @@ risk gate runs — WS-L must wire the real risk manager before any live use.
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Protocol, runtime_checkable
 
 from tradex_v3.domain.enums import OrderStatus
-from tradex_v3.domain.errors import OrderRejectedError
+from tradex_v3.domain.errors import OrderRejectedError, OrderSubmissionUnknownError
 from tradex_v3.domain.execution import Order, OrderReceipt, OrderRequest, Position
 from tradex_v3.domain.value_objects import CorrelationId, OrderId
 from tradex_v3.execution.reconciliation import DriftItem, ReconciliationEngine
@@ -55,15 +56,19 @@ class DefaultRiskManager:
         *,
         kill_switch_default: bool = False,
         max_order_notional: Decimal | float | None = None,
+        live_orders_enabled: bool = True,
     ) -> None:
         self._kill_switch = kill_switch_default
         self._max_order_notional = (
             Decimal(str(max_order_notional)) if max_order_notional is not None else None
         )
+        self._live_orders_enabled = live_orders_enabled
         self._kill_reason = "configured default" if kill_switch_default else ""
 
     def check_order(self, request: OrderRequest, context: object | None = None) -> RiskCheckResult:
         del context
+        if not self._live_orders_enabled:
+            return RiskCheckResult(approved=False, reason="live order gate disabled")
         if self._kill_switch:
             return RiskCheckResult(
                 approved=False,
@@ -113,21 +118,27 @@ class MemoryIdempotencyGuard:
     def __init__(self) -> None:
         self._reserved: set[str] = set()
         self._completed: dict[str, Any] = {}
+        self._lock = threading.RLock()
 
     def check_and_reserve(self, correlation_id: CorrelationId) -> IdempotencyDuplicate | None:
         key = str(correlation_id.value)
-        if key in self._completed:
-            return IdempotencyDuplicate(result=self._completed[key])
-        self._reserved.add(key)
-        return None
+        with self._lock:
+            if key in self._completed:
+                return IdempotencyDuplicate(result=self._completed[key])
+            if key in self._reserved:
+                raise RuntimeError(f"idempotency key is already reserved: {key}")
+            self._reserved.add(key)
+            return None
 
     def record_result(self, correlation_id: CorrelationId, result: Any) -> None:
         key = str(correlation_id.value)
-        self._completed[key] = result
-        self._reserved.discard(key)
+        with self._lock:
+            self._completed[key] = result
+            self._reserved.discard(key)
 
     def release(self, correlation_id: CorrelationId) -> None:
-        self._reserved.discard(str(correlation_id.value))
+        with self._lock:
+            self._reserved.discard(str(correlation_id.value))
 
 
 # ---------------------------------------------------------------------------
@@ -191,17 +202,38 @@ class ExecutionEngine:
             prior = self._idem.check_and_reserve(corr)
             if isinstance(prior, IdempotencyDuplicate):
                 return prior.result
+        submitted_to_fill = False
         try:
             if self._risk is not None:
                 check = self._risk.check_order(request)
                 if not check.approved:
                     raise OrderRejectedError(check.reason or "risk denied")
             order = self._fill.submit(request)
+            submitted_to_fill = bool(getattr(self._fill, "submission_boundary_crossed", True))
             self._store.upsert(order)
-            if order.status is OrderStatus.FILLED and self._position_manager is not None:
+            if (
+                order.status is OrderStatus.FILLED
+                and self._position_manager is not None
+                and not (
+                    bool(getattr(self._fill, "position_projection_owned", False))
+                    and getattr(self._fill, "position_projection_cache", None)
+                    is self._position_cache
+                )
+            ):
                 self._position_manager.apply(order)
-        except Exception:
+        except Exception as exc:
+            submitted_to_fill = submitted_to_fill or bool(
+                getattr(self._fill, "submission_boundary_crossed", False)
+            )
             if corr is not None:
+                if submitted_to_fill:
+                    # Once the venue boundary has been crossed, releasing the
+                    # key would permit a duplicate real-money submission. Keep
+                    # the reservation and surface an explicit unknown outcome;
+                    # reconciliation must resolve it by correlation/provider id.
+                    raise OrderSubmissionUnknownError(
+                        "order submission outcome is unknown; reconcile before retrying"
+                    ) from exc
                 self._idem.release(corr)
             raise
         receipt = OrderReceipt(order_id=order.order_id, status=order.status)

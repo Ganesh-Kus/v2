@@ -132,17 +132,39 @@ class BrokerFillSource:
 
     def __init__(self, adapter: Any | None = None) -> None:
         self._adapter = adapter
+        self._submission_boundary_crossed = False
+
+    @property
+    def submission_boundary_crossed(self) -> bool:
+        """Whether the current submit attempt crossed into the broker adapter."""
+        return self._submission_boundary_crossed
+
+    @property
+    def position_projection_owned(self) -> bool:
+        """Whether the adapter already applies fills to its own OMS projection."""
+        return bool(getattr(self._adapter, "owns_position_projection", False))
+
+    @property
+    def position_projection_cache(self) -> Any | None:
+        """Return the adapter's projection cache when it exposes one."""
+        return getattr(self._adapter, "trading_cache", None)
 
     def submit(self, request: OrderRequest) -> Order:
         if self._adapter is None:
             raise ValueError("LIVE BrokerFillSource requires a broker adapter")
+        self._submission_boundary_crossed = True
         result = self._adapter.submit_order(request)
         if isinstance(result, Order):
             return result
         order_id = result if isinstance(result, OrderId) else OrderId(value=str(result))
-        get = getattr(self._adapter, "get_order", None)
-        if get is not None:
-            return get(order_id)
+        # Deterministic simulators may expose a synchronous fill contract. Real
+        # providers must not use a read-after-write lookup: eventual consistency
+        # could turn an accepted order into a retryable error and permit a
+        # duplicate submission. Reconciliation/order events own live updates.
+        if bool(getattr(self._adapter, "synchronous_fill", False)):
+            get = getattr(self._adapter, "get_order", None)
+            if get is not None:
+                return get(order_id)
         return _ack_shell_from_request(request, order_id=order_id)
 
     def cancel(self, order_id: OrderId) -> None:

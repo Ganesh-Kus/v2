@@ -7,6 +7,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from plugins.brokers.common.constants import DEFAULT_TOKEN_TTL_SECONDS
+from plugins.brokers.dhan.constants import (
+    DHAN_DEFAULT_BASE_URL,
+    DHAN_DEFAULT_GENERATE_TOKEN_URL,
+    DHAN_DEFAULT_WS_URL,
+    DHAN_DEPTH_20_URL,
+    DHAN_DEPTH_200_URL,
+)
 
 # src/.../dhan/config.py → parents[4] = repository root
 _REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -27,18 +34,16 @@ class DhanConfig:
     access_token: str = ""
     pin: str = ""
     totp_secret: str = ""
-    base_url: str = "https://api.dhan.co/v2"
-    generate_token_url: str = "https://auth.dhan.co/app/generateAccessToken"
-    ws_url: str = "wss://api-feed.dhan.co"
+    base_url: str = DHAN_DEFAULT_BASE_URL
+    generate_token_url: str = DHAN_DEFAULT_GENERATE_TOKEN_URL
+    ws_url: str = DHAN_DEFAULT_WS_URL
     # Dedicated depth-feed endpoints (not used for regular quote/LTP).
     # Depth-20 shares one connection across up to 50 instruments.
     # Depth-200 uses one connection per instrument.
-    depth_20_url: str = "wss://depth-api-feed.dhan.co/twentydepth"
-    depth_200_url: str = "wss://full-depth-api.dhan.co/twohundreddepth"
+    depth_20_url: str = DHAN_DEPTH_20_URL
+    depth_200_url: str = DHAN_DEPTH_200_URL
     token_path: Path = field(default_factory=lambda: _REPO_RUNTIME / "dhan-token-state.json")
-    cooldown_path: Path = field(
-        default_factory=lambda: _REPO_RUNTIME / "dhan-totp-cooldown.json"
-    )
+    cooldown_path: Path = field(default_factory=lambda: _REPO_RUNTIME / "dhan-totp-cooldown.json")
     token_ttl_seconds: float = DEFAULT_TOKEN_TTL_SECONDS
     refresh_buffer_seconds: float = 300  # 5 minutes before expiry, trigger proactive refresh
     # Safety gate — live order placement refused unless explicitly enabled
@@ -51,19 +56,13 @@ class DhanConfig:
             access_token=os.environ.get("DHAN_ACCESS_TOKEN", ""),
             pin=os.environ.get("DHAN_PIN", ""),
             totp_secret=os.environ.get("DHAN_TOTP_SECRET", ""),
-            base_url=os.environ.get("DHAN_BASE_URL", "https://api.dhan.co/v2"),
+            base_url=os.environ.get("DHAN_BASE_URL", DHAN_DEFAULT_BASE_URL),
             generate_token_url=os.environ.get(
-                "DHAN_GENERATE_TOKEN_URL",
-                "https://auth.dhan.co/app/generateAccessToken",
+                "DHAN_GENERATE_TOKEN_URL", DHAN_DEFAULT_GENERATE_TOKEN_URL
             ),
-            ws_url=os.environ.get("DHAN_WS_URL", "wss://api-feed.dhan.co"),
-            depth_20_url=os.environ.get(
-                "DHAN_DEPTH_20_URL", "wss://depth-api-feed.dhan.co/twentydepth"
-            ),
-            depth_200_url=os.environ.get(
-                "DHAN_DEPTH_200_URL",
-                "wss://full-depth-api.dhan.co/twohundreddepth",
-            ),
+            ws_url=os.environ.get("DHAN_WS_URL", DHAN_DEFAULT_WS_URL),
+            depth_20_url=os.environ.get("DHAN_DEPTH_20_URL", DHAN_DEPTH_20_URL),
+            depth_200_url=os.environ.get("DHAN_DEPTH_200_URL", DHAN_DEPTH_200_URL),
             token_path=_path_from_env(
                 os.environ.get("DHAN_TOKEN_PATH"),
                 _REPO_RUNTIME / "dhan-token-state.json",

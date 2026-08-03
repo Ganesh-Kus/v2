@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, ClassVar
 
 from plugins.brokers.common.extensions import BaseDepthExtension
+from plugins.brokers.dhan.constants import DHAN_DEPTH_20_LEVELS, DHAN_DEPTH_200_LEVELS
 
 if TYPE_CHECKING:
     from domain.commands import PlaceOrderCommand
@@ -62,7 +63,9 @@ class DhanSuperOrderExtension:
                 # NOTE: trigger_price is used for both target and stop-loss
                 # because PlaceOrderCommand only exposes a single trigger_price.
                 # A separate target_price field would be needed for true bracket semantics.
-                "stop_loss_price": float(command.trigger_price.value) if command.trigger_price else 0,
+                "stop_loss_price": float(command.trigger_price.value)
+                if command.trigger_price
+                else 0,
             },
         )
 
@@ -123,7 +126,7 @@ class DhanDepth20Extension(BaseDepthExtension):
 
     _level_name: ClassVar[str] = "depth_20"
     _broker_name: ClassVar[str] = "dhan"
-    _levels: ClassVar[int] = 20
+    _levels: ClassVar[int] = DHAN_DEPTH_20_LEVELS
 
 
 class DhanDepth200Extension(BaseDepthExtension):
@@ -131,4 +134,4 @@ class DhanDepth200Extension(BaseDepthExtension):
 
     _level_name: ClassVar[str] = "depth_200"
     _broker_name: ClassVar[str] = "dhan"
-    _levels: ClassVar[int] = 200
+    _levels: ClassVar[int] = DHAN_DEPTH_200_LEVELS

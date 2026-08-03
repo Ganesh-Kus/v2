@@ -29,6 +29,10 @@ class OrderRejectedError(SDKError):
     """Order rejected by the provider or risk layer."""
 
 
+class OrderSubmissionUnknownError(SDKError):
+    """The venue may have accepted an order, but its final submission outcome is unknown."""
+
+
 class InstrumentNotFoundError(SDKError):
     """Instrument could not be resolved."""
 
@@ -47,6 +51,7 @@ __all__ = [
     "CapabilityNotSupportedError",
     "InstrumentNotFoundError",
     "OrderRejectedError",
+    "OrderSubmissionUnknownError",
     "RateLimitError",
     "SDKError",
     "SessionStateError",

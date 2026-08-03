@@ -8,6 +8,7 @@ session-owned, long-lived singletons created at ``start()`` (D-1/D-17).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
@@ -15,7 +16,11 @@ from typing import Any
 
 from tradex_v3.adapters.capabilities import BrokerCapabilities, require_capability
 from tradex_v3.domain.enums import OrderStatus, OrderType, Timeframe
-from tradex_v3.domain.errors import CapabilityNotSupportedError, SessionStateError
+from tradex_v3.domain.errors import (
+    CapabilityNotSupportedError,
+    OrderRejectedError,
+    SessionStateError,
+)
 from tradex_v3.domain.execution import (
     AccountSnapshot,
     Order,
@@ -111,24 +116,45 @@ class TradeService:
         OrderType.STOP_LIMIT: "supports_stop_order",
     }
 
-    def __init__(self, broker: Any, capabilities: BrokerCapabilities) -> None:
+    def __init__(
+        self,
+        broker: Any,
+        capabilities: BrokerCapabilities,
+        order_gate: Callable[[], None] | None = None,
+        execution_engine: Any | None = None,
+    ) -> None:
         self._broker = broker
         self._capabilities = capabilities
+        self._order_gate = order_gate
+        self._execution_engine = execution_engine
+
+    def _require_order_gate(self) -> None:
+        if self._order_gate is not None:
+            self._order_gate()
+
+    def bind_execution_engine(self, execution_engine: Any) -> None:
+        """Bind the canonical mutation spine after runtime composition."""
+        self._execution_engine = execution_engine
 
     def place_order(self, request: OrderRequest) -> OrderReceipt:
+        self._require_order_gate()
         cap = self._TYPE_CAPABILITY.get(request.order_type)
         if cap is not None:
             require_capability(self._capabilities, cap)
+        if self._execution_engine is not None:
+            return self._execution_engine.submit(request)
         return OrderReceipt(
             order_id=_as_order_id(self._broker.submit_order(request)),
             status=OrderStatus.SUBMITTED,
         )
 
     def cancel_order(self, order_id: OrderId) -> Order:
+        self._require_order_gate()
         require_capability(self._capabilities, "supports_cancel")
         return self._broker.cancel_order(order_id)
 
     def modify_order(self, order_id: OrderId, request: OrderRequest) -> Order:
+        self._require_order_gate()
         require_capability(self._capabilities, "supports_modify")
         return self._broker.modify_order(order_id, request)
 
@@ -252,19 +278,31 @@ class AnalyticsService:
 class ExtensionService:
     """Capability-exposed broker features (D-16): super/forever/slice order, eDIS."""
 
-    def __init__(self, broker: Any, capabilities: BrokerCapabilities) -> None:
+    def __init__(
+        self,
+        broker: Any,
+        capabilities: BrokerCapabilities,
+        order_gate: Callable[[], None] | None = None,
+    ) -> None:
         self._broker = broker
         self._capabilities = capabilities
+        self._order_gate = order_gate
+
+    def _require_order_gate(self) -> None:
+        if self._order_gate is not None:
+            self._order_gate()
 
     @staticmethod
     def _receipt(order_id: OrderId) -> OrderReceipt:
         return OrderReceipt(order_id=_as_order_id(order_id), status=OrderStatus.SUBMITTED)
 
     def super_order(self, request: OrderRequest) -> OrderReceipt:
+        self._require_order_gate()
         require_capability(self._capabilities, "supports_super_order")
         return self._receipt(self._broker.submit_super_order(request))
 
     def forever_order(self, request: OrderRequest) -> OrderReceipt:
+        self._require_order_gate()
         require_capability(self._capabilities, "supports_forever_order")
         return self._receipt(self._broker.submit_forever_order(request))
 
@@ -274,11 +312,13 @@ class ExtensionService:
         slices: int,
         interval: timedelta | None = None,
     ) -> list[OrderReceipt]:
+        self._require_order_gate()
         require_capability(self._capabilities, "supports_slice_order")
         order_ids = self._broker.submit_slice_order(request, slices, interval)
         return [self._receipt(oid) for oid in order_ids]
 
     def edis(self, request: OrderRequest) -> OrderReceipt:
+        self._require_order_gate()
         require_capability(self._capabilities, "supports_edis")
         return self._receipt(self._broker.submit_edis(request))
 
@@ -302,11 +342,15 @@ class TradingSession:
         scanner_engine: Any = None,
         stream_backend: Any = None,
         analytics_engine: Any = None,
+        live_orders_enabled: bool = True,
+        execution_engine: Any | None = None,
     ) -> None:
         self._broker = broker
         self._scanner_engine = scanner_engine
         self._stream_backend = stream_backend
         self._analytics_engine = analytics_engine
+        self._execution_engine = execution_engine
+        self._live_orders_enabled = live_orders_enabled
         self._state = SessionState.NEW
         self._services: dict[str, Any] = {}
 
@@ -323,16 +367,35 @@ class TradingSession:
             raise SessionStateError("no broker bound to session")
         self._broker.connect()
         caps = _broker_capabilities(self._broker)
+
+        def order_gate() -> None:
+            if not self._live_orders_enabled:
+                raise OrderRejectedError("live order gate disabled")
+
         self._services = {
             "market": MarketService(self._broker, caps),
-            "trade": TradeService(self._broker, caps),
+            "trade": TradeService(
+                self._broker,
+                caps,
+                order_gate,
+                execution_engine=self._execution_engine,
+            ),
             "portfolio": PortfolioService(self._broker),
             "scanner": ScannerService(self._scanner_engine),
             "stream": StreamService(self._stream_backend, caps),
             "analytics": AnalyticsService(self._analytics_engine),
-            "extension": ExtensionService(self._broker, caps),
+            "extension": ExtensionService(self._broker, caps, order_gate),
         }
         self._state = SessionState.READY
+
+    def bind_execution_engine(self, execution_engine: Any) -> None:
+        """Attach the canonical execution spine to the already-built trade service."""
+        if self._state not in {SessionState.READY, SessionState.RUNNING}:
+            raise SessionStateError("execution engine binding requires a started session")
+        self._execution_engine = execution_engine
+        trade = self._services.get("trade")
+        if isinstance(trade, TradeService):
+            trade.bind_execution_engine(execution_engine)
 
     def close(self) -> None:
         if self._state is SessionState.STOPPED:

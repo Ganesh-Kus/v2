@@ -31,6 +31,56 @@ from plugins.brokers.dhan.config import DhanConfig
 
 HttpPost = Callable[[str, dict[str, str], float], dict[str, Any]]
 
+# Phrasings Dhan uses when the TOTP mint is cooldown-blocked. Matched
+# case-insensitively so a differently-worded rejection still surfaces as
+# TotpRateLimitError (with remaining seconds) instead of being masked into
+# the generic "TOTP unavailable or rejected" RuntimeError downstream.
+# Markers are deliberately rate-limit-specific: generic "try again" is NOT
+# included because a credential rejection ("invalid PIN, please try again")
+# must keep surfacing as a plain rejection, never a cooldown.
+_RATE_LIMIT_MARKERS = (
+    "2 minute",
+    "cooldown",
+    "rate limit",
+    "throttl",
+    "too many",
+)
+
+
+def _is_rate_limit_message(message: str) -> bool:
+    lowered = message.lower()
+    return any(marker in lowered for marker in _RATE_LIMIT_MARKERS)
+
+
+def _response_message(body: dict[str, Any]) -> str:
+    """Extract Dhan's rejection text across legacy and current response shapes."""
+    messages: list[str] = []
+    for key in (
+        "message",
+        "errorMessage",
+        "error_message",
+        "errorCode",
+        "error_code",
+        "code",
+    ):
+        value = body.get(key)
+        if value not in (None, ""):
+            messages.append(str(value))
+    nested = body.get("data")
+    if isinstance(nested, dict):
+        for key in (
+            "message",
+            "errorMessage",
+            "error_message",
+            "errorCode",
+            "error_code",
+            "code",
+        ):
+            value = nested.get(key)
+            if value not in (None, ""):
+                messages.append(str(value))
+    return " ".join(messages).strip()
+
 
 @dataclass
 class _TokenRecord:
@@ -184,12 +234,13 @@ class DhanTotpClient:
             raise
 
         try:
-            message = str(body.get("message", ""))
-            if "once every 2 minutes" in message:
+            message = _response_message(body)
+            if _is_rate_limit_message(message):
                 self._cooldown.record_rate_limited()
                 raise TotpRateLimitError(
                     f"Dhan token rate limit: {message}",
-                    remaining_seconds=self._cooldown.remaining_cooldown_seconds() or DHAN_COOLDOWN_SECONDS,
+                    remaining_seconds=self._cooldown.remaining_cooldown_seconds()
+                    or DHAN_COOLDOWN_SECONDS,
                 )
             if body.get("status") == "error":
                 self._cooldown.release_attempt(reserved_at)
@@ -276,11 +327,7 @@ class DhanTokenManager:
             # A different manager/process may have refreshed while this caller
             # waited. Reuse that token; only mint when the store still contains
             # this manager's rejected/expired token (or no usable token).
-            if (
-                stored_is_valid
-                and stored != observed_store
-                and stored != observed_memory
-            ):
+            if stored_is_valid and stored != observed_store and stored != observed_memory:
                 self._memory = stored  # type: ignore[assignment]
                 self._config.access_token = stored  # type: ignore[assignment]
                 return stored  # type: ignore[return-value]

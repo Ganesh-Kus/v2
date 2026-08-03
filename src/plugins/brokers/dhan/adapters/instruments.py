@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 from domain.entities import Instrument
 from domain.enums import AssetClass, ExchangeId, InstrumentType, OptionType
 from domain.value_objects import InstrumentId
+from plugins.brokers.common.constants import DEFAULT_CURRENCY
 from plugins.brokers.dhan.instrument_adapter import to_instrument_id
 from plugins.brokers.dhan.wire import DhanWire
 
@@ -107,7 +108,9 @@ class DhanInstrumentAdapter:
             if entry.dhan_security_id is None:
                 continue
             exchange = ExchangeId.BSE if entry.upstox_segment == "BSE_INDEX" else ExchangeId.NSE
-            iid = to_instrument_id(symbol=symbol, exchange=exchange.value, instrument_type=InstrumentType.INDEX)
+            iid = to_instrument_id(
+                symbol=symbol, exchange=exchange.value, instrument_type=InstrumentType.INDEX
+            )
             self._wire.register_security(
                 iid,
                 entry.dhan_security_id,
@@ -122,7 +125,7 @@ class DhanInstrumentAdapter:
                     symbol=symbol,
                     exchange=exchange,
                     asset_class=AssetClass.INDEX,
-                    currency="INR",
+                    currency=DEFAULT_CURRENCY,
                     instrument_type=InstrumentType.INDEX,
                 )
                 self._by_id[iid.value] = inst
@@ -147,7 +150,11 @@ class DhanInstrumentAdapter:
                     mtime = datetime.fromtimestamp(cache_path.stat().st_mtime, tz=UTC)
                     cache_age_hours = (datetime.now(UTC) - mtime).total_seconds() / 3600.0
                     if cache_age_hours > _INSTRUMENT_CACHE_TTL_HOURS:
-                        logger.info("Cache age %.1fh > %.1fh, refreshing", cache_age_hours, _INSTRUMENT_CACHE_TTL_HOURS)
+                        logger.info(
+                            "Cache age %.1fh > %.1fh, refreshing",
+                            cache_age_hours,
+                            _INSTRUMENT_CACHE_TTL_HOURS,
+                        )
                         force_redownload = True
                 except Exception:  # noqa: BLE001 — unstat-able cache ⇒ redownload
                     force_redownload = True
@@ -216,7 +223,9 @@ class DhanInstrumentAdapter:
                 new_by_id[inst.instrument_id.value] = inst
                 sec = str(row.get("SEM_SMST_SECURITY_ID") or row.get("security_id") or "")
                 if sec:
-                    wire_rows.append({"instrument_id": inst.instrument_id, "wire": {"security_id": sec}})
+                    wire_rows.append(
+                        {"instrument_id": inst.instrument_id, "wire": {"security_id": sec}}
+                    )
                 out.append(inst)
         self._by_id = new_by_id
         self._wire.register_bulk(wire_rows, source="dhan_csv")
@@ -237,7 +246,13 @@ class DhanInstrumentAdapter:
 
         exchange = _SEGMENT_MAP.get((exch_id, segment))
         if exchange is None:
-            exchange = ExchangeId.NSE if "NSE" in exch_id else ExchangeId.BSE if "BSE" in exch_id else ExchangeId.NSE
+            exchange = (
+                ExchangeId.NSE
+                if "NSE" in exch_id
+                else ExchangeId.BSE
+                if "BSE" in exch_id
+                else ExchangeId.NSE
+            )
 
         inst_name = (row.get("SEM_INSTRUMENT_NAME") or row.get("instrument") or "").strip().upper()
         instrument_type = _INSTRUMENT_TYPE_MAP.get(inst_name, InstrumentType.EQUITY)
@@ -254,7 +269,9 @@ class DhanInstrumentAdapter:
         tick_size = _safe_float(row.get("SEM_TICK_SIZE") or row.get("tick_size"), 0.05)
         expiry_str = (row.get("SEM_EXPIRY_DATE") or row.get("expiry_date") or "").strip() or None
         strike_str = (row.get("SEM_STRIKE_PRICE") or row.get("strike_price") or "").strip() or None
-        option_type_str = (row.get("SEM_OPTION_TYPE") or row.get("option_type") or "").strip().upper()
+        option_type_str = (
+            (row.get("SEM_OPTION_TYPE") or row.get("option_type") or "").strip().upper()
+        )
 
         expiry = None
         if expiry_str:
@@ -274,7 +291,11 @@ class DhanInstrumentAdapter:
         if strike is not None and strike <= 0:
             strike = None
 
-        option_type = _OPTION_TYPE_MAP.get(option_type_str) if option_type_str and option_type_str != "XX" else None
+        option_type = (
+            _OPTION_TYPE_MAP.get(option_type_str)
+            if option_type_str and option_type_str != "XX"
+            else None
+        )
 
         # G10: Strip -EQ suffix from equity symbols to match src convention
         display_symbol = symbol
@@ -298,7 +319,7 @@ class DhanInstrumentAdapter:
             symbol=display_symbol,
             exchange=exchange,
             asset_class=asset_class,
-            currency="INR",
+            currency=DEFAULT_CURRENCY,
             instrument_type=instrument_type,
             strike=strike,
             expiry=expiry,
@@ -347,8 +368,18 @@ class DhanInstrumentAdapter:
                         st_str = str(int(st)) if st % 1 == 0 else str(st)
                     except (ValueError, TypeError):
                         st_str = strike_str
-                    opt = "CE" if option_type_str in ("CE", "CA") else "PE" if option_type_str in ("PE", "PA") else ""
-                    trading_symbol = f"{symbol_name}-{dd_mmm_yyyy}-{st_str}-{opt}" if opt else f"{symbol_name}-{dd_mmm_yyyy}-{st_str}"
+                    opt = (
+                        "CE"
+                        if option_type_str in ("CE", "CA")
+                        else "PE"
+                        if option_type_str in ("PE", "PA")
+                        else ""
+                    )
+                    trading_symbol = (
+                        f"{symbol_name}-{dd_mmm_yyyy}-{st_str}-{opt}"
+                        if opt
+                        else f"{symbol_name}-{dd_mmm_yyyy}-{st_str}"
+                    )
             except Exception as exc:  # noqa: BLE001 — malformed expiry row ⇒ keep base trading symbol
                 logger.debug("mcx_symbol_build_failed: %s", exc)
 
@@ -393,7 +424,7 @@ class DhanInstrumentAdapter:
             symbol=trading_symbol,
             exchange=ExchangeId.MCX,
             asset_class=AssetClass.COMMODITY,
-            currency="INR",
+            currency=DEFAULT_CURRENCY,
             instrument_type=instrument_type,
             strike=strike,
             expiry=expiry,
@@ -417,12 +448,17 @@ class DhanInstrumentAdapter:
 
     def search(self, query: str) -> list[Instrument]:
         q = query.upper().strip()
-        results = [i for i in self._by_id.values() if q in i.symbol.upper() or q in i.instrument_id.value.upper()]
+        results = [
+            i
+            for i in self._by_id.values()
+            if q in i.symbol.upper() or q in i.instrument_id.value.upper()
+        ]
         # Bare index symbols (NIFTY, BANKNIFTY, ...) resolve to the spot index
         # via the hardcoded index map — surface it first, without dropping
         # the derivative rows already matched above (futures/options on the
         # same underlying share the query string, e.g. "NIFTY").
         from plugins.brokers.common.index_map import get_index_entry, is_index
+
         if is_index(q):
             entry = get_index_entry(q)
             exchange = "BSE" if entry and entry.upstox_segment == "BSE_INDEX" else "NSE"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Any
 
@@ -26,6 +27,7 @@ from tradex_v3.execution.trading_cache import TradingCache
 from tradex_v3.infra.bus import EventBus
 from tradex_v3.infra.idempotency import MemoryIdempotencyGuard
 from tradex_v3.runtime.calendar import NSETradingCalendar
+from tradex_v3.runtime.live import build_broker_from_env
 from tradex_v3.sdk.session import TradingSession
 from tradex_v3.strategy.scanner import ScannerEngine
 
@@ -95,10 +97,27 @@ def boot(config: AppConfig, *, broker: Any | None = None) -> RuntimeContext:
 
     if broker is None:
         broker_name = config.broker.name.strip().lower()
-        if broker_name != "paper":
-            raise SDKError(f"broker {config.broker.name!r} must be explicitly injected before boot")
-        cache = TradingCache()
-        resolved = PaperBroker(cache=cache, project_positions=False)
+        if broker_name == "paper":
+            cache = TradingCache()
+            resolved = PaperBroker(cache=cache, project_positions=False)
+        else:
+            try:
+                try:
+                    cache_ttl = float(os.environ.get("TRADEX_CACHE_TTL_SECONDS", "0"))
+                except ValueError:
+                    cache_ttl = 0.0
+                resolved = build_broker_from_env(
+                    broker_name,
+                    expected_environment=environment,
+                    allow_order_operations=config.live_orders_enabled,
+                    cache_ttl_seconds=cache_ttl,
+                )
+            except Exception as exc:
+                raise SDKError(
+                    f"broker {config.broker.name!r} must be explicitly injected or "
+                    "configured with provider credentials"
+                ) from exc
+            cache = TradingCache()
     else:
         if not _broker_matches_config(config, broker):
             raise SDKError(
@@ -110,6 +129,10 @@ def boot(config: AppConfig, *, broker: Any | None = None) -> RuntimeContext:
             resolved.configure_runtime_cache(cache)
         else:
             cache = TradingCache()
+        if environment in {"LIVE", "SANDBOX"}:
+            set_order_operations_enabled = getattr(resolved, "set_order_operations_enabled", None)
+            if set_order_operations_enabled is not None:
+                set_order_operations_enabled(config.live_orders_enabled)
 
     order_store: OrderStore
     idempotency_guard: IdempotencyGuard
@@ -132,6 +155,7 @@ def boot(config: AppConfig, *, broker: Any | None = None) -> RuntimeContext:
         resolved,
         scanner_engine=ScannerEngine(resolved),
         analytics_engine=AnalyticsEngine(),
+        live_orders_enabled=(environment not in {"LIVE", "SANDBOX"} or config.live_orders_enabled),
     )
     try:
         session.start()
@@ -141,12 +165,17 @@ def boot(config: AppConfig, *, broker: Any | None = None) -> RuntimeContext:
             risk_manager=DefaultRiskManager(
                 kill_switch_default=config.risk.kill_switch_default,
                 max_order_notional=config.risk.max_order_notional,
+                live_orders_enabled=(
+                    environment not in {"LIVE", "SANDBOX"} or config.live_orders_enabled
+                ),
             ),
             idempotency_guard=idempotency_guard,
             order_store=order_store,
             position_manager=PositionManager(cache),
             position_cache=cache,
+            message_bus=bus,
         )
+        session.bind_execution_engine(engine)
     except Exception:
         session.close()
         for resource in (order_store, idempotency_guard):

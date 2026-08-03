@@ -28,6 +28,13 @@ from typing import Any
 from domain.entities import MarketDepth, Order, Quote
 from domain.value_objects import InstrumentId
 from plugins.brokers.common.ws_reconnect import ReconnectConfig, WsReconnectManager
+from plugins.brokers.upstox.constants import (
+    UPSTOX_DEFAULT_FEED_AUTHORIZE_URL,
+    UPSTOX_DEFAULT_PORTFOLIO_STREAM_AUTHORIZE_URL,
+    UPSTOX_DEFAULT_WS_URL,
+    UPSTOX_DEPTH_30_LEVELS,
+    UpstoxMarketMode,
+)
 from plugins.brokers.upstox.wire import UpstoxWire
 from plugins.brokers.upstox.ws_decoder import parse_feed_response
 
@@ -72,11 +79,9 @@ class UpstoxStreamingAdapter:
         self,
         *,
         wire: UpstoxWire,
-        ws_url: str = "wss://api.upstox.com/v2/feed/market-data-feed",
-        feed_authorize_url: str = "https://api.upstox.com/v3/feed/market-data-feed/authorize",
-        portfolio_stream_authorize_url: str = (
-            "https://api.upstox.com/v2/feed/portfolio-stream-feed/authorize"
-        ),
+        ws_url: str = UPSTOX_DEFAULT_WS_URL,
+        feed_authorize_url: str = UPSTOX_DEFAULT_FEED_AUTHORIZE_URL,
+        portfolio_stream_authorize_url: str = UPSTOX_DEFAULT_PORTFOLIO_STREAM_AUTHORIZE_URL,
         token_provider: Callable[[], str] | None = None,
         ws_factory: WsFactory | None = None,
         reconnect_config: ReconnectConfig | None = None,
@@ -94,6 +99,9 @@ class UpstoxStreamingAdapter:
         self._last_depth: dict[str, MarketDepth] = {}
         self._ws: Any | None = None
         self._portfolio_ws: Any | None = None
+        self._state_lock = threading.RLock()
+        self._connect_lock = threading.Lock()
+        self._closing = False
         self._reconnect_manager = WsReconnectManager(reconnect_config)
         self._portfolio_reconnect_manager = WsReconnectManager(reconnect_config)
 
@@ -109,29 +117,38 @@ class UpstoxStreamingAdapter:
         quote and depth. Returns the most recently cached depth (or
         ``None`` until the first packet arrives).
         """
-        mode = "full_d30" if levels == 30 else "full"
-        self._depth_subs[instrument_id.value] = on_depth
-        self._depth_modes[instrument_id.value] = mode
+        mode = (
+            UpstoxMarketMode.FULL_D30.value
+            if levels == UPSTOX_DEPTH_30_LEVELS
+            else UpstoxMarketMode.FULL.value
+        )
+        with self._state_lock:
+            if self._closing:
+                raise RuntimeError("Upstox streaming adapter is closed")
+            self._depth_subs[instrument_id.value] = on_depth
+            self._depth_modes[instrument_id.value] = mode
         self._ensure_ws()
-        if self._ws is not None and hasattr(self._ws, "send"):
-            key = self._wire.instrument_key(instrument_id)
-            self._ws.send(json.dumps({"guid": "tx", "method": "sub", "data": {"mode": mode, "instrumentKeys": [key]}}))
-        return self._last_depth.get(instrument_id.value)
+        self._send_subscribe(instrument_id, mode=mode)
+        with self._state_lock:
+            return self._last_depth.get(instrument_id.value)
 
     def stream(self, instrument_id: InstrumentId, on_quote: OnQuote | None = None) -> None:
-        self._quote_subs[instrument_id.value] = on_quote
+        with self._state_lock:
+            if self._closing:
+                raise RuntimeError("Upstox streaming adapter is closed")
+            self._quote_subs[instrument_id.value] = on_quote
         self._ensure_ws()
-        if self._ws is not None and hasattr(self._ws, "send"):
-            key = self._wire.instrument_key(instrument_id)
-            self._ws.send(json.dumps({"guid": "tx", "method": "sub", "data": {"mode": "full", "instrumentKeys": [key]}}))
+        self._send_subscribe(instrument_id, mode=UpstoxMarketMode.FULL.value)
 
     def unstream(self, instrument_id: InstrumentId) -> None:
-        self._quote_subs.pop(instrument_id.value, None)
+        with self._state_lock:
+            self._quote_subs.pop(instrument_id.value, None)
 
     def unstream_depth(self, instrument_id: InstrumentId) -> None:
-        self._depth_subs.pop(instrument_id.value, None)
-        self._depth_modes.pop(instrument_id.value, None)
-        self._last_depth.pop(instrument_id.value, None)
+        with self._state_lock:
+            self._depth_subs.pop(instrument_id.value, None)
+            self._depth_modes.pop(instrument_id.value, None)
+            self._last_depth.pop(instrument_id.value, None)
 
     def stream_order(self, on_order: OnOrder | None = None) -> None:
         self._order_cb = on_order
@@ -151,24 +168,37 @@ class UpstoxStreamingAdapter:
                 continue
             iid_str = iid.value
             wrapped = {"data": {key: row}}
-            if iid_str in self._quote_subs:
-                cb = self._quote_subs[iid_str]
-                if cb is not None:
-                    cb(self._wire.to_quote(wrapped, instrument_id=iid))
-            if iid_str in self._depth_subs:
-                depth_cb = self._depth_subs[iid_str]
-                depth = self._wire.to_depth(wrapped, instrument_id=iid)
-                self._last_depth[iid_str] = depth
-                if depth_cb is not None:
+            with self._state_lock:
+                quote_cb = self._quote_subs.get(iid_str)
+                depth_cb = self._depth_subs.get(iid_str)
+            if quote_cb is not None:
+                try:
+                    quote_cb(self._wire.to_quote(wrapped, instrument_id=iid))
+                except Exception:
+                    logger.exception("upstox_quote_callback_failed")
+            if depth_cb is not None:
+                try:
+                    depth = self._wire.to_depth(wrapped, instrument_id=iid)
+                    with self._state_lock:
+                        if iid_str in self._depth_subs:
+                            self._last_depth[iid_str] = depth
                     depth_cb(depth)
+                except Exception:
+                    logger.exception("upstox_depth_callback_failed")
 
     def close(self) -> None:
-        if self._ws is not None and hasattr(self._ws, "close"):
-            self._ws.close()
-        self._ws = None
-        if self._portfolio_ws is not None and hasattr(self._portfolio_ws, "close"):
-            self._portfolio_ws.close()
-        self._portfolio_ws = None
+        with self._state_lock:
+            self._closing = True
+            ws = self._ws
+            portfolio_ws = self._portfolio_ws
+            self._ws = None
+            self._portfolio_ws = None
+        self._reconnect_manager.on_close()
+        self._portfolio_reconnect_manager.on_close()
+        if ws is not None and hasattr(ws, "close"):
+            ws.close()
+        if portfolio_ws is not None and hasattr(portfolio_ws, "close"):
+            portfolio_ws.close()
 
     def _authorize(self, authorize_url: str) -> str:
         """REST-authorize a fresh, short-lived WS URL against *authorize_url*.
@@ -201,13 +231,23 @@ class UpstoxStreamingAdapter:
         return self._authorize(self._portfolio_stream_authorize_url)
 
     def _ensure_ws(self) -> None:
-        if self._ws is not None or self._ws_factory is None:
-            return
-        url = self._authorize_ws_url()
-        self._ws = self._ws_factory(url)
-        self._reconnect_manager.on_connect()
-        if hasattr(self._ws, "recv"):
-            threading.Thread(target=self._receive_loop, daemon=True).start()
+        # Authorization and socket creation are deliberately single-flight:
+        # two concurrent first subscriptions must not leak one of the sockets.
+        with self._connect_lock:
+            with self._state_lock:
+                if self._closing or self._ws is not None or self._ws_factory is None:
+                    return
+            url = self._authorize_ws_url()
+            ws = self._ws_factory(url)
+            with self._state_lock:
+                if self._closing:
+                    if hasattr(ws, "close"):
+                        ws.close()
+                    return
+                self._ws = ws
+            self._reconnect_manager.on_connect()
+            if hasattr(ws, "recv"):
+                threading.Thread(target=self._receive_loop, daemon=True).start()
 
     def _receive_loop(self) -> None:
         """Pump blocking ``recv()`` off the calling thread and dispatch frames.
@@ -222,10 +262,16 @@ class UpstoxStreamingAdapter:
             try:
                 raw = ws.recv()
             except Exception as exc:
-                logger.warning("upstox_ws_recv_failed", exc_info=True, extra={"error": str(exc)})
-                # Clear before reconnect so _ensure_ws does not early-return on the dead socket.
-                self._ws = None
-                self._handle_ws_close()
+                with self._state_lock:
+                    closing = self._closing
+                    current = self._ws is ws
+                if closing:
+                    logger.debug("upstox_ws_closed")
+                elif current:
+                    logger.warning(
+                        "upstox_ws_recv_failed", exc_info=True, extra={"error": str(exc)}
+                    )
+                    self._handle_ws_close(expected_ws=ws)
                 return
             if isinstance(raw, (bytes, bytearray)):
                 try:
@@ -235,9 +281,18 @@ class UpstoxStreamingAdapter:
             # Non-bytes (text) frames are ignored — the real v3 feed never
             # sends them (confirmed live: every message is binary protobuf).
 
-    def _handle_ws_close(self, close_code: int = 0, close_msg: str = "") -> None:
+    def _handle_ws_close(
+        self,
+        close_code: int = 0,
+        close_msg: str = "",
+        *,
+        expected_ws: Any | None = None,
+    ) -> None:
+        with self._state_lock:
+            if self._closing or (expected_ws is not None and self._ws is not expected_ws):
+                return
+            self._ws = None
         self._reconnect_manager.on_close()
-        self._ws = None
         thread = threading.Thread(target=self._do_reconnect, daemon=True)
         thread.start()
 
@@ -248,31 +303,55 @@ class UpstoxStreamingAdapter:
         )
 
     def _replay_subscriptions(self) -> None:
-        for instrument_id_str in self._quote_subs:
+        with self._state_lock:
+            quote_subs = tuple(self._quote_subs)
+            depth_subs = tuple(
+                (
+                    instrument_id_str,
+                    self._depth_modes.get(instrument_id_str, UpstoxMarketMode.FULL.value),
+                )
+                for instrument_id_str in self._depth_subs
+            )
+        for instrument_id_str in quote_subs:
             self._send_subscribe(InstrumentId.parse(instrument_id_str), mode="full")
-        for instrument_id_str in self._depth_subs:
-            mode = self._depth_modes.get(instrument_id_str, "full")
+        for instrument_id_str, mode in depth_subs:
             self._send_subscribe(InstrumentId.parse(instrument_id_str), mode=mode)
 
-    def _send_subscribe(self, instrument_id: InstrumentId, *, mode: str = "full") -> None:
-        if self._ws is not None and hasattr(self._ws, "send"):
-            key = self._wire.instrument_key(instrument_id)
-            self._ws.send(json.dumps({
-                "guid": "tx",
-                "method": "sub",
-                "data": {"mode": mode, "instrumentKeys": [key]},
-            }))
+    def _send_subscribe(
+        self, instrument_id: InstrumentId, *, mode: str = UpstoxMarketMode.FULL.value
+    ) -> None:
+        key = self._wire.instrument_key(instrument_id)
+        with self._state_lock:
+            if self._closing or self._ws is None or not hasattr(self._ws, "send"):
+                return
+            self._ws.send(
+                json.dumps(
+                    {
+                        "guid": "tx",
+                        "method": "sub",
+                        "data": {"mode": mode, "instrumentKeys": [key]},
+                    }
+                ).encode("utf-8")
+            )
 
     # ── Portfolio (order-update) stream — separate socket, JSON frames ──────
 
     def _ensure_portfolio_ws(self) -> None:
-        if self._portfolio_ws is not None or self._ws_factory is None:
-            return
-        url = self._authorize_portfolio_ws_url()
-        self._portfolio_ws = self._ws_factory(url)
-        self._portfolio_reconnect_manager.on_connect()
-        if hasattr(self._portfolio_ws, "recv"):
-            threading.Thread(target=self._portfolio_receive_loop, daemon=True).start()
+        with self._connect_lock:
+            with self._state_lock:
+                if self._closing or self._portfolio_ws is not None or self._ws_factory is None:
+                    return
+            url = self._authorize_portfolio_ws_url()
+            ws = self._ws_factory(url)
+            with self._state_lock:
+                if self._closing:
+                    if hasattr(ws, "close"):
+                        ws.close()
+                    return
+                self._portfolio_ws = ws
+            self._portfolio_reconnect_manager.on_connect()
+            if hasattr(ws, "recv"):
+                threading.Thread(target=self._portfolio_receive_loop, daemon=True).start()
 
     def portfolio_feed_raw(self, raw: bytes | str) -> None:
         """Decode one JSON portfolio-stream frame and dispatch ``on_order``.
@@ -308,20 +387,34 @@ class UpstoxStreamingAdapter:
             try:
                 raw = ws.recv()
             except Exception as exc:
-                logger.warning(
-                    "upstox_portfolio_ws_recv_failed", exc_info=True, extra={"error": str(exc)}
-                )
-                self._portfolio_ws = None
-                self._handle_portfolio_ws_close()
+                with self._state_lock:
+                    closing = self._closing
+                    current = self._portfolio_ws is ws
+                if closing:
+                    logger.debug("upstox_portfolio_ws_closed")
+                elif current:
+                    logger.warning(
+                        "upstox_portfolio_ws_recv_failed", exc_info=True, extra={"error": str(exc)}
+                    )
+                    self._handle_portfolio_ws_close(expected_ws=ws)
                 return
             try:
                 self.portfolio_feed_raw(raw)
             except Exception:
                 logger.warning("upstox_portfolio_feed_raw_dispatch_failed", exc_info=True)
 
-    def _handle_portfolio_ws_close(self, close_code: int = 0, close_msg: str = "") -> None:
+    def _handle_portfolio_ws_close(
+        self,
+        close_code: int = 0,
+        close_msg: str = "",
+        *,
+        expected_ws: Any | None = None,
+    ) -> None:
+        with self._state_lock:
+            if self._closing or (expected_ws is not None and self._portfolio_ws is not expected_ws):
+                return
+            self._portfolio_ws = None
         self._portfolio_reconnect_manager.on_close()
-        self._portfolio_ws = None
         thread = threading.Thread(target=self._do_portfolio_reconnect, daemon=True)
         thread.start()
 

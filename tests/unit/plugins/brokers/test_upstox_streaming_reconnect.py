@@ -16,11 +16,11 @@ class FakeWs:
     """Minimal WebSocket stub for testing."""
 
     def __init__(self) -> None:
-        self.sent: list[str] = []
+        self.sent: list[bytes] = []
         self.close_called = False
         self.on_close: Any = None
 
-    def send(self, data: str) -> None:
+    def send(self, data: bytes) -> None:
         self.sent.append(data)
 
     def close(self) -> None:
@@ -98,7 +98,7 @@ class TestUpstoxStreamingReconnect:
         adapter._replay_subscriptions()
 
         assert len(ws.sent) == 1
-        payload = json.loads(ws.sent[0])
+        payload = json.loads(ws.sent[0].decode("utf-8"))
         assert payload["method"] == "sub"
         assert "NSE_EQ|INE001A0001" in payload["data"]["instrumentKeys"]
 
@@ -115,7 +115,20 @@ class TestUpstoxStreamingReconnect:
         adapter._replay_subscriptions()
 
         assert len(ws.sent) == 1
-        payload = json.loads(ws.sent[0])
+        payload = json.loads(ws.sent[0].decode("utf-8"))
+        assert payload["data"]["mode"] == "full_d30"
+
+    def test_subscription_messages_are_binary_utf8_frames(self) -> None:
+        """Upstox v3 requires subscription JSON in a binary WebSocket frame."""
+        adapter = _make_adapter()
+        ws = FakeWs()
+        adapter._ws = ws
+
+        adapter.stream_depth(InstrumentId.parse("NSE:RELIANCE"), levels=30)
+
+        assert len(ws.sent) == 1
+        assert isinstance(ws.sent[0], bytes)
+        payload = json.loads(ws.sent[0].decode("utf-8"))
         assert payload["data"]["mode"] == "full_d30"
 
     def test_replay_subscriptions_does_not_touch_market_data_ws_for_orders(self) -> None:
@@ -164,6 +177,66 @@ class TestUpstoxStreamingReconnect:
 
         adapter.close()
         assert adapter._ws is None
+
+    def test_receive_error_during_intentional_close_does_not_reconnect(self) -> None:
+        adapter = _make_adapter()
+        ws = MagicMock()
+        ws.recv.side_effect = RuntimeError("closed")
+        # Keep the failing socket current while marking shutdown. This
+        # exercises the receive-loop exception branch rather than exiting
+        # early because close() already cleared _ws.
+        adapter._ws = ws
+        adapter._closing = True
+
+        with patch.object(adapter, "_handle_ws_close") as handle_close:
+            adapter._receive_loop()
+
+        handle_close.assert_not_called()
+
+    def test_replay_uses_subscription_snapshot(self) -> None:
+        adapter = _make_adapter()
+        ws = FakeWs()
+        adapter._ws = ws
+        adapter._quote_subs["NSE:RELIANCE"] = MagicMock()
+        adapter._quote_subs["NSE:TCS"] = MagicMock()
+
+        def remove_first(instrument_id: InstrumentId) -> str:
+            adapter.unstream(InstrumentId.parse("NSE:RELIANCE"))
+            return "NSE_EQ|INE001A0001"
+
+        adapter._wire.instrument_key.side_effect = remove_first
+        adapter._replay_subscriptions()
+
+        assert len(ws.sent) == 2
+
+    def test_callback_failure_does_not_abort_other_feed_rows(self) -> None:
+        adapter = _make_adapter()
+        first = InstrumentId.parse("NSE:RELIANCE")
+        second = InstrumentId.parse("NSE:TCS")
+        adapter._quote_subs[first.value] = MagicMock(side_effect=RuntimeError("boom"))
+        second_callback = MagicMock()
+        adapter._quote_subs[second.value] = second_callback
+        adapter._wire.reverse_instrument_key.side_effect = lambda key: {
+            "NSE_EQ|ONE": first,
+            "NSE_EQ|TWO": second,
+        }.get(key)
+        rows = {
+            "NSE_EQ|ONE": {"last_price": 1, "depth": {"buy": [], "sell": []}},
+            "NSE_EQ|TWO": {"last_price": 2, "depth": {"buy": [], "sell": []}},
+        }
+
+        with (
+            patch(
+                "plugins.brokers.upstox.adapters.streaming.parse_feed_response",
+                return_value=rows,
+            ),
+            patch.object(
+                adapter._wire, "to_quote", side_effect=lambda row, instrument_id: instrument_id
+            ),
+        ):
+            adapter.feed_raw(b"frame")
+
+        second_callback.assert_called_once_with(second)
 
     def test_reconnect_replays_after_successful_reconnect(self) -> None:
         """Integration test: close → reconnect → replay subscriptions."""
@@ -257,7 +330,9 @@ class TestUpstoxPortfolioStream:
         fake_order = MagicMock()
         wire.to_order.return_value = fake_order
 
-        adapter.portfolio_feed_raw(json.dumps({"type": "order_update", "data": {"order_id": "O2"}}).encode())
+        adapter.portfolio_feed_raw(
+            json.dumps({"type": "order_update", "data": {"order_id": "O2"}}).encode()
+        )
 
         cb.assert_called_once_with(fake_order)
 

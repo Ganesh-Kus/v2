@@ -18,8 +18,7 @@ from plugins.brokers.upstox.config import UpstoxConfig
 def test_upstox_token_store_reads_legacy_state_without_generation(tmp_path: Path) -> None:
     path = tmp_path / "legacy-upstox.json"
     path.write_text(
-        '{"access_token":"legacy-access","refresh_token":"legacy-refresh",'
-        '"expires_at":9999999999}'
+        '{"access_token":"legacy-access","refresh_token":"legacy-refresh","expires_at":9999999999}'
     )
 
     snap = UpstoxTokenStore(path).load()
@@ -244,7 +243,11 @@ def test_rejected_current_token_mints_next_generation(tmp_path: Path) -> None:
         cooldown_path=tmp_path / "cd.json",
     )
     mgr = UpstoxTokenManager(cfg, store=store)
-    mgr._totp_generate = lambda: {"access_token": "token-b", "refresh_token": "", "expires_in": 86400}  # type: ignore[method-assign]
+    mgr._totp_generate = lambda: {
+        "access_token": "token-b",
+        "refresh_token": "",
+        "expires_in": 86400,
+    }  # type: ignore[method-assign]
 
     assert mgr.ensure_token(rejected_token="token-a") == "token-b"
     state = __import__("json").loads(cfg.token_path.read_text())
@@ -349,6 +352,74 @@ def test_missing_totp_setup_does_not_create_cooldown(tmp_path: Path) -> None:
         mgr.generate_via_totp()
 
     assert not cooldown_path.exists()
+
+
+def _totp_config(tmp_path: Path, **overrides: Any) -> UpstoxConfig:
+    defaults: dict[str, Any] = {
+        "client_id": "c",
+        "client_secret": "s",
+        "mobile": "9999999999",
+        "pin": "1212",
+        "totp_secret": "JBSWY3DPEHPK3PXP",
+        "token_path": tmp_path / "u.json",
+        "cooldown_path": tmp_path / "cd.json",
+    }
+    defaults.update(overrides)
+    return UpstoxConfig(**defaults)
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "UDAPI100500 - Maximum number of OTP generation attempts exceeded. Please try after 10 min",
+        "Too many requests. Please try again later.",
+        "Rate limit exceeded. Please try after some time.",
+        "Token generation is throttled. Please retry.",
+        "cooldown active, try again after some time",
+        "Please wait for 10 min before generating an OTP",
+    ],
+)
+def test_totp_rate_limit_message_variants_raise(tmp_path: Path, message: str) -> None:
+    """Any rate-limit phrasing must surface as TotpRateLimitError (with
+    remaining seconds), not a generic RuntimeError masked by the CLI."""
+    cfg = _totp_config(tmp_path)
+    guard = TotpCooldownGuard("upstox", 600.0, tmp_path / "cd.json")
+    mgr = UpstoxTokenManager(cfg, cooldown=guard)
+    mgr._totp_generate = lambda: (_ for _ in ()).throw(RuntimeError(message))  # type: ignore[method-assign]
+
+    with pytest.raises(TotpRateLimitError) as exc_info:
+        mgr.generate_via_totp()
+    assert exc_info.value.remaining_seconds > 0
+
+
+def test_totp_rate_limit_error_carries_remaining_seconds(tmp_path: Path) -> None:
+    """A TotpRateLimitError raised from _totp_generate (with no seconds) must
+    be re-raised with a positive remaining_seconds, never 0s."""
+    cfg = _totp_config(tmp_path)
+    guard = TotpCooldownGuard("upstox", 600.0, tmp_path / "cd.json")
+    mgr = UpstoxTokenManager(cfg, cooldown=guard)
+    mgr._totp_generate = lambda: (_ for _ in ()).throw(  # type: ignore[method-assign]
+        TotpRateLimitError("UDAPI100500 - too many requests")
+    )
+
+    with pytest.raises(TotpRateLimitError) as exc_info:
+        mgr.generate_via_totp()
+    assert exc_info.value.remaining_seconds > 0
+
+
+def test_plain_rejection_does_not_self_impose_cooldown(tmp_path: Path) -> None:
+    """A credential rejection (e.g. invalid PIN, please try again) must stay a
+    plain RuntimeError and release the cooldown — never become a rate limit."""
+    cfg = _totp_config(tmp_path)
+    guard = TotpCooldownGuard("upstox", 600.0, tmp_path / "cd.json")
+    mgr = UpstoxTokenManager(cfg, cooldown=guard)
+    mgr._totp_generate = lambda: (_ for _ in ()).throw(  # type: ignore[method-assign]
+        RuntimeError("Invalid PIN or TOTP, please try again")
+    )
+
+    with pytest.raises(RuntimeError, match="Invalid PIN or TOTP"):
+        mgr.generate_via_totp()
+    assert guard.remaining_cooldown_seconds() == 0.0
 
 
 def test_totp_generate_blocked_by_cooldown(tmp_path: Path) -> None:

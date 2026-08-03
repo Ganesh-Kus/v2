@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, ClassVar
 from domain.enums import ExchangeId
 from domain.value_objects import InstrumentId
 from plugins.brokers.common.extensions import BaseDepthExtension
+from plugins.brokers.upstox.constants import UPSTOX_DEPTH_20_LEVELS, UPSTOX_DEPTH_30_LEVELS
 
 if TYPE_CHECKING:
     from plugins.brokers.upstox.gateway import UpstoxGateway
@@ -86,7 +87,7 @@ class UpstoxDepth20Extension(BaseDepthExtension):
 
     _level_name: ClassVar[str] = "depth_20"
     _broker_name: ClassVar[str] = "upstox"
-    _levels: ClassVar[int] = 20
+    _levels: ClassVar[int] = UPSTOX_DEPTH_20_LEVELS
 
 
 class UpstoxDepth30Extension(BaseDepthExtension):
@@ -97,7 +98,7 @@ class UpstoxDepth30Extension(BaseDepthExtension):
 
     _level_name: ClassVar[str] = "depth_30"
     _broker_name: ClassVar[str] = "upstox"
-    _levels: ClassVar[int] = 30
+    _levels: ClassVar[int] = UPSTOX_DEPTH_30_LEVELS
 
     def is_available_for(self, instrument_id: InstrumentId) -> bool:
         """NSE-eligible segments only — mirrors legacy's real API restriction."""

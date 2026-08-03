@@ -8,6 +8,7 @@ serialization coercion.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -297,6 +298,23 @@ def test_durable_token_manager_recovers_from_corrupt_state(tmp_path: Path) -> No
     assert manager.current() == ""
     assert manager.ensure_token() == "gen-1"
     assert manager.current() == "gen-1"
+
+
+def test_durable_token_manager_does_not_reset_generation_after_corruption(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "token.json"
+    manager = DurableTokenManager(path)
+
+    assert manager.ensure_token() == "gen-1"
+    assert manager.ensure_token(force_refresh=True) == "gen-2"
+    path.write_text("not-json")
+
+    assert manager.ensure_token(force_refresh=True) == "gen-3"
+    assert json.loads(path.read_text())["generation"] == 3
+    path.unlink()
+    assert manager.ensure_token(force_refresh=True) == "gen-4"
+    assert json.loads(path.read_text())["generation"] == 4
 
 
 # ---------------------------------------------------------------------------

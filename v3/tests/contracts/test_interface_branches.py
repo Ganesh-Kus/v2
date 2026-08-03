@@ -188,6 +188,14 @@ def test_health_default_aggregate_ready_runs_clock_check() -> None:
     assert json.loads(body)["status"] == "ok"
 
 
+def test_health_shutdown_before_serve_is_safe() -> None:
+    app = HealthApp(aggregate=_RunningAggregate())
+    app.shutdown()
+    app.shutdown()
+    status, _ = app.request("GET", "/health/live")
+    assert status == 200
+
+
 def test_health_serve_forever_round_trip() -> None:
     """Real loopback HTTP round-trip through serve_forever's handler."""
     import http.client
@@ -219,4 +227,6 @@ def test_health_serve_forever_round_trip() -> None:
         assert json.loads(resp.read())["check"] == "live"
         conn.close()
     finally:
+        app.shutdown()
         thread.join(timeout=1)
+    assert not thread.is_alive()

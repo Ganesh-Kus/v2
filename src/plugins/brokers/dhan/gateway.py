@@ -17,6 +17,7 @@ from plugins.brokers.common.transport import BaseTransport
 from plugins.brokers.dhan.auth import DhanTokenManager
 from plugins.brokers.dhan.config import DhanConfig
 from plugins.brokers.dhan.connection import DhanConnection
+from plugins.brokers.dhan.constants import DHAN_MAX_BATCH_SIZE
 from plugins.brokers.dhan.extensions import (
     DhanCommonExtensions,
     DhanDepth20Extension,
@@ -47,7 +48,7 @@ DHAN_CAPABILITIES = BrokerCapabilities(
     supports_portfolio_stream=False,  # Dhan has no order-update WS; polling only
     supports_batch_market_data=True,  # POST /marketfeed/ltp|quote
     supports_future_chain=True,  # derived from the instrument master
-    max_batch_size=1000,
+    max_batch_size=DHAN_MAX_BATCH_SIZE,
 )
 
 

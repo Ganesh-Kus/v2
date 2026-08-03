@@ -19,6 +19,7 @@ from tradex_v3.brokers.provider_common import (
     as_price,
     first_mapping,
     instrument_from_id,
+    is_token_rejection_response,
     parse_date,
     parse_timestamp,
     provider_key,
@@ -47,6 +48,7 @@ from tradex_v3.domain.value_objects import (
     Quantity,
 )
 from tradex_v3.infra.provider_client import ProviderHttpClient
+from tradex_v3.infra.rate_limit import bucket_for_path, limiter_for_provider
 from tradex_v3.infra.token_lifecycle import TokenLifecyclePort
 
 
@@ -85,7 +87,15 @@ class UpstoxApiClient:
     ) -> UpstoxApiClient:
         """Build a client around an injected fetch and optional token manager."""
         if token_manager is not None:
-            token_provider = token_manager.current
+            # Proactive: ensure a durable token exists (minting on demand when
+            # missing/expired) before every request; 401 refresh stays 401-once.
+            token_provider = token_manager.ensure_token
+
+            def auth_headers(token: str | None) -> dict[str, str]:
+                return {
+                    "Authorization": f"Bearer {token or ''}",
+                    "Accept": "application/json",
+                }
 
             def on_auth_failure(rejected: str) -> None:
                 token_manager.ensure_token(rejected_token=rejected)
@@ -96,10 +106,22 @@ class UpstoxApiClient:
                 return access_token
 
             on_auth_failure = None
+
+            def auth_headers(token: str | None) -> dict[str, str]:
+                return {
+                    "Authorization": f"Bearer {token or ''}",
+                    "Accept": "application/json",
+                }
+
+        http_options = dict(http_options)
+        rate_limiter = http_options.pop("rate_limiter", None)
         http = ProviderHttpClient(
             fetch=fetch,
             token_provider=token_provider,
             on_auth_failure=on_auth_failure,
+            auth_headers=auth_headers,
+            token_rejection=is_token_rejection_response,
+            rate_limiter=rate_limiter or limiter_for_provider("upstox"),
             **http_options,
         )
         return cls(
@@ -111,6 +133,13 @@ class UpstoxApiClient:
             base_v3=base_v3,
         )
 
+    def invalidate_read_cache(self) -> None:
+        """Drop cached read responses so a verification probe hits the wire."""
+        self._http.invalidate_cache()
+
+    def _invalidate_after_write(self) -> None:
+        self._http.invalidate_cache()
+
     def _url(self, path: str, *, host: str = "v2") -> str:
         if path.startswith("http://") or path.startswith("https://"):
             return path
@@ -118,9 +147,25 @@ class UpstoxApiClient:
         return f"{base}{path}"
 
     def _request(
-        self, method: str, path: str, operation: str, *, host: str = "v2", **kwargs: Any
+        self,
+        method: str,
+        path: str,
+        operation: str,
+        *,
+        host: str = "v2",
+        cache_read: bool = False,
+        safe_auth_retry: bool = False,
+        **kwargs: Any,
     ) -> object:
-        status, body = self._http.request(method, self._url(path, host=host), **kwargs)
+        url = self._url(path, host=host)
+        status, body = self._http.request(
+            method,
+            url,
+            category=bucket_for_path(url, method),
+            cache_read=cache_read,
+            safe_auth_retry=safe_auth_retry,
+            **kwargs,
+        )
         return require_success(status, body, operation)
 
     @staticmethod
@@ -169,6 +214,7 @@ class UpstoxApiClient:
             raw = ids[0] if isinstance(ids, list) and ids else None
         if raw is None:
             raise ValueError("Upstox order response missing order_id")
+        self._invalidate_after_write()
         return OrderId(value=str(raw))
 
     def cancel_order(self, order_id: OrderId) -> Order:
@@ -180,6 +226,7 @@ class UpstoxApiClient:
             params={"order_id": order_id.value},
         )
         row = first_mapping(unwrap_data(body))
+        self._invalidate_after_write()
         if not self._has_order_identity(row):
             return self.get_order(order_id)
         return self._order_from_row(row, fallback_id=order_id)
@@ -195,22 +242,25 @@ class UpstoxApiClient:
             json=payload,
         )
         row = first_mapping(unwrap_data(body))
+        self._invalidate_after_write()
         if not self._has_order_identity(row):
             return self.get_order(order_id)
         return self._order_from_row(row, fallback_id=order_id)
 
     def get_order(self, order_id: OrderId) -> Order:
+        # Order state is mutable and must never be served from the read cache.
         body = self._request(
             "GET",
             "/order/details",
             "Upstox order lookup",
             host="hft",
+            cache_read=False,
             params={"order_id": order_id.value},
         )
         return self._order_from_row(first_mapping(unwrap_data(body)), fallback_id=order_id)
 
     def get_orderbook(self) -> list[Order]:
-        body = self._request("GET", "/order/retrieve-all", "Upstox order book")
+        body = self._request("GET", "/order/retrieve-all", "Upstox order book", cache_read=False)
         rows = unwrap_data(body)
         if not isinstance(rows, list):
             return []
@@ -287,6 +337,7 @@ class UpstoxApiClient:
             "GET",
             "/option/chain",
             "Upstox option chain",
+            cache_read=True,
             params=params,
         )
         data = unwrap_data(body)
@@ -383,6 +434,7 @@ class UpstoxApiClient:
             host="hft",
             json=payload,
         )
+        self._invalidate_after_write()
         return self._response_order_id(body, "Upstox")
 
     def submit_slice_order(
@@ -427,11 +479,15 @@ class UpstoxApiClient:
         raise CapabilityNotSupportedError("Upstox does not support eDIS")
 
     def get_positions(self) -> list[Position]:
-        body = self._request("GET", "/portfolio/short-term-positions", "Upstox positions")
+        body = self._request(
+            "GET", "/portfolio/short-term-positions", "Upstox positions", cache_read=True
+        )
         return self._positions(unwrap_data(body))
 
     def get_holdings(self) -> list[Position]:
-        body = self._request("GET", "/portfolio/long-term-holdings", "Upstox holdings")
+        body = self._request(
+            "GET", "/portfolio/long-term-holdings", "Upstox holdings", cache_read=True
+        )
         return self._positions(unwrap_data(body))
 
     def _positions(self, rows: object) -> list[Position]:
@@ -460,11 +516,21 @@ class UpstoxApiClient:
         return out
 
     def get_account(self) -> AccountSnapshot:
-        body = self._request("GET", "/user/get-funds-and-margin", "Upstox funds", host="v3")
+        body = self._request(
+            "GET", "/user/get-funds-and-margin", "Upstox funds", host="v3", cache_read=True
+        )
         row = first_mapping(unwrap_data(body))
-        equity = row.get("equity", row)
-        equity_row = equity if isinstance(equity, dict) else {}
-        amount = as_decimal(equity_row.get("available_margin", equity_row.get("available_balance")))
+        # LIVE returns ``available_to_trade.total``/``cash_available_to_trade``;
+        # sandbox/legacy payloads nest ``equity.available_margin``. Read both.
+        available = row.get("available_to_trade")
+        if isinstance(available, dict):
+            amount = as_decimal(available.get("total", available.get("cash_available_to_trade")))
+        else:
+            equity = row.get("equity", row)
+            equity_row = equity if isinstance(equity, dict) else {}
+            amount = as_decimal(
+                equity_row.get("available_margin", equity_row.get("available_balance"))
+            )
         return AccountSnapshot(
             account_id=AccountId(value="upstox"),
             balance=Money(amount=amount, currency="INR"),
@@ -482,20 +548,36 @@ class UpstoxApiClient:
         )
         return PortfolioSnapshot(positions=self.get_positions(), account=account)
 
+    @staticmethod
+    def _market_row(raw: object, key: str) -> dict[str, Any]:
+        """Resolve the per-instrument row from a market-quote payload.
+
+        LIVE Upstox keys the response by the symbol form (``NSE_EQ:RELIANCE``)
+        while the registry may hold the ISIN form (``NSE_EQ|INE002A01018``).
+        Prefer the exact key; when it misses and exactly one instrument row is
+        present, fall back to that sole row so LIVE quotes resolve.
+        """
+        if not isinstance(raw, dict):
+            return {}
+        row = raw.get(key, {})
+        if isinstance(row, dict) and row:
+            return row
+        if len(raw) == 1:
+            only = next(iter(raw.values()))
+            if isinstance(only, dict):
+                return only
+        return row if isinstance(row, dict) else {}
+
     def get_quote(self, instrument: Instrument) -> Quote:
         key = provider_key(self._registry, instrument.instrument_id)
         body = self._request(
             "GET",
             "/market-quote/quotes",
             "Upstox quote",
+            cache_read=True,
             params={"instrument_key": key},
         )
-        raw = unwrap_data(body)
-        row = raw.get(key, {}) if isinstance(raw, dict) else {}
-        if not isinstance(row, dict) and isinstance(raw, dict) and len(raw) == 1:
-            row = next(iter(raw.values()))
-        if not isinstance(row, dict):
-            row = {}
+        row = self._market_row(unwrap_data(body), key)
         depth = row.get("depth", {}) if isinstance(row.get("depth"), dict) else {}
         bids = depth.get("buy", []) if isinstance(depth.get("buy"), list) else []
         asks = depth.get("sell", []) if isinstance(depth.get("sell"), list) else []
@@ -513,12 +595,13 @@ class UpstoxApiClient:
     def ltp(self, instrument: Instrument) -> Price:
         key = provider_key(self._registry, instrument.instrument_id)
         body = self._request(
-            "GET", "/market-quote/ltp", "Upstox LTP", params={"instrument_key": key}
+            "GET",
+            "/market-quote/ltp",
+            "Upstox LTP",
+            cache_read=True,
+            params={"instrument_key": key},
         )
-        raw = unwrap_data(body)
-        row = raw.get(key, {}) if isinstance(raw, dict) else {}
-        if not isinstance(row, dict) and isinstance(raw, dict) and len(raw) == 1:
-            row = next(iter(raw.values()))
+        row = self._market_row(unwrap_data(body), key)
         return (
             as_price(row.get("last_price", row.get("ltp")))
             if isinstance(row, dict)
@@ -531,12 +614,10 @@ class UpstoxApiClient:
             "GET",
             "/market-quote/quotes",
             "Upstox depth",
+            cache_read=True,
             params={"instrument_key": key},
         )
-        raw = unwrap_data(body)
-        row = raw.get(key, {}) if isinstance(raw, dict) else {}
-        if not isinstance(row, dict) and isinstance(raw, dict) and len(raw) == 1:
-            row = next(iter(raw.values()))
+        row = self._market_row(unwrap_data(body), key)
         depth = (
             row.get("depth", {})
             if isinstance(row, dict) and isinstance(row.get("depth"), dict)
@@ -575,7 +656,7 @@ class UpstoxApiClient:
         if interval is None:
             raise ValueError(f"unsupported Upstox timeframe: {value!r}")
         path = f"/historical-candle/{key}/{interval}/{end.date()}/{start.date()}"
-        body = self._request("GET", path, "Upstox history")
+        body = self._request("GET", path, "Upstox history", cache_read=True)
         raw = unwrap_data(body)
         rows = raw.get("candles", []) if isinstance(raw, dict) else []
         target = {

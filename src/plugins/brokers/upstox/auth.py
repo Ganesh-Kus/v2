@@ -165,12 +165,28 @@ def _default_refresh(token_url: str, client_id: str, client_secret: str, redirec
     return _refresh
 
 
+# Phrasings Upstox uses when the TOTP/OTP mint is cooldown-blocked. Matched
+# case-insensitively so a differently-worded rejection still surfaces as
+# TotpRateLimitError (with remaining seconds) instead of being masked into a
+# generic RuntimeError downstream. Markers are deliberately rate-limit-specific:
+# generic "try again" is NOT included because a credential rejection ("invalid
+# PIN, please try again") must keep surfacing as a plain rejection, never a
+# cooldown.
+_UPSTOX_RATE_LIMIT_MARKERS = (
+    "udapi100500",
+    "too many request",
+    "rate limit",
+    "throttl",
+    "cooldown",
+    "10 min",
+    "maximum number",
+    "generate an otp",
+)
+
+
 def _is_upstox_otp_rate_limit(exc: object) -> bool:
     text = str(exc).lower()
-    return (
-        "udapi100500" in text
-        and ("maximum number" in text or "10 min" in text or "generate an otp" in text)
-    ) or "too many request" in text
+    return any(marker in text for marker in _UPSTOX_RATE_LIMIT_MARKERS)
 
 
 class UpstoxTokenManager:
@@ -234,9 +250,7 @@ class UpstoxTokenManager:
     ) -> str:
         snap = self._store.load()
         stored_access = snap.access_token if snap else ""
-        stored_is_valid = bool(
-            snap and _access_token_usable(snap.access_token, snap.expires_at)
-        )
+        stored_is_valid = bool(snap and _access_token_usable(snap.access_token, snap.expires_at))
 
         if rejected_token is not None:
             if stored_is_valid and stored_access != rejected_token:
@@ -258,9 +272,7 @@ class UpstoxTokenManager:
                 self._memory = stored_access
                 self._config.access_token = stored_access
                 return stored_access
-            saved_refresh = (
-                (snap.refresh_token if snap else "") or self._config.refresh_token
-            )
+            saved_refresh = (snap.refresh_token if snap else "") or self._config.refresh_token
             self._memory = ""
             self._config.access_token = ""
             # Never reuse the rejected access token; retain refresh state.
@@ -298,9 +310,7 @@ class UpstoxTokenManager:
                     self._memory = env_tok
                     return env_tok
 
-        refresh = (
-            (snap.refresh_token if snap else "") or self._config.refresh_token
-        )
+        refresh = (snap.refresh_token if snap else "") or self._config.refresh_token
         if refresh:
             try:
                 payload = self._refresh_fn(refresh)
@@ -327,20 +337,29 @@ class UpstoxTokenManager:
 
     def _generate_via_totp_locked(self) -> str:
         if not self._config.has_totp:
-            raise RuntimeError("Upstox TOTP unavailable: mobile, pin, secret, and client_id are required")
+            raise RuntimeError(
+                "Upstox TOTP unavailable: mobile, pin, secret, and client_id are required"
+            )
         self._validate_totp_dependencies()
         reserved_at = self._cooldown.acquire_attempt()
         try:
             payload = self._totp_generate()
-        except TotpRateLimitError:
+        except TotpRateLimitError as exc:
             self._cooldown.record_rate_limited()
+            if exc.remaining_seconds <= 0:
+                raise TotpRateLimitError(
+                    str(exc),
+                    remaining_seconds=self._cooldown.remaining_cooldown_seconds()
+                    or UPSTOX_COOLDOWN_SECONDS,
+                ) from exc
             raise
         except Exception as exc:
             if _is_upstox_otp_rate_limit(exc):
                 self._cooldown.record_rate_limited()
                 raise TotpRateLimitError(
                     str(exc),
-                    remaining_seconds=self._cooldown.remaining_cooldown_seconds() or UPSTOX_COOLDOWN_SECONDS,
+                    remaining_seconds=self._cooldown.remaining_cooldown_seconds()
+                    or UPSTOX_COOLDOWN_SECONDS,
                 ) from exc
             self._cooldown.release_attempt(reserved_at)
             raise

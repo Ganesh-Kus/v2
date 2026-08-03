@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 from domain.entities import Instrument
 from domain.enums import AssetClass, ExchangeId, InstrumentType, OptionType
 from domain.value_objects import InstrumentId
+from plugins.brokers.common.constants import DEFAULT_CURRENCY
 from plugins.brokers.upstox.instrument_adapter import to_instrument_id
 from plugins.brokers.upstox.wire import UpstoxWire
 
@@ -124,7 +125,11 @@ class UpstoxInstrumentAdapter:
                     mtime = datetime.fromtimestamp(cache_path.stat().st_mtime, tz=UTC)
                     cache_age_hours = (datetime.now(UTC) - mtime).total_seconds() / 3600.0
                     if cache_age_hours > _INSTRUMENT_CACHE_TTL_HOURS:
-                        logger.info("Cache age %.1fh > %.1fh, refreshing", cache_age_hours, _INSTRUMENT_CACHE_TTL_HOURS)
+                        logger.info(
+                            "Cache age %.1fh > %.1fh, refreshing",
+                            cache_age_hours,
+                            _INSTRUMENT_CACHE_TTL_HOURS,
+                        )
                         force_redownload = True
                 except Exception:  # noqa: BLE001 — unstat-able cache ⇒ redownload
                     force_redownload = True
@@ -194,7 +199,9 @@ class UpstoxInstrumentAdapter:
             new_by_id[inst.instrument_id.value] = inst
             key = str(row.get("instrument_key") or "")
             if key:
-                wire_rows.append({"instrument_id": inst.instrument_id, "wire": {"instrument_key": key}})
+                wire_rows.append(
+                    {"instrument_id": inst.instrument_id, "wire": {"instrument_key": key}}
+                )
             out.append(inst)
         self._by_id = new_by_id
         self._wire.register_bulk(wire_rows, source="upstox_json")
@@ -252,7 +259,9 @@ class UpstoxInstrumentAdapter:
         if not segment:
             return None
 
-        symbol = str(row.get("symbol") or row.get("trading_symbol") or instrument_key.split("|")[-1] or "").strip()
+        symbol = str(
+            row.get("symbol") or row.get("trading_symbol") or instrument_key.split("|")[-1] or ""
+        ).strip()
         if not symbol:
             return None
 
@@ -309,7 +318,9 @@ class UpstoxInstrumentAdapter:
             except (ValueError, TypeError):
                 pass
 
-        underlying = str(row.get("underlying_symbol") or row.get("asset_symbol") or "").strip() or None
+        underlying = (
+            str(row.get("underlying_symbol") or row.get("asset_symbol") or "").strip() or None
+        )
         iid = to_instrument_id(
             symbol=display_symbol,
             exchange=exch.value,
@@ -325,7 +336,7 @@ class UpstoxInstrumentAdapter:
             symbol=display_symbol,
             exchange=exch,
             asset_class=asset_class,
-            currency="INR",
+            currency=DEFAULT_CURRENCY,
             instrument_type=instrument_type,
             strike=strike,
             expiry=expiry,

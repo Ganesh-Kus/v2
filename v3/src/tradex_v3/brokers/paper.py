@@ -9,6 +9,7 @@ ledger honours ``starting_cash``.
 
 from __future__ import annotations
 
+import threading
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -57,6 +58,7 @@ class PaperBroker:
         self._cache = cache or TradingCache()
         self._positions = PositionManager(self._cache)
         self._connected = False
+        self._state_lock = threading.RLock()
         self.connect()  # paper broker is connected on construction
 
     # -- lifecycle ---------------------------------------------------------------
@@ -74,7 +76,11 @@ class PaperBroker:
     # -- orders -------------------------------------------------------------------
 
     def submit_order(self, request: OrderRequest) -> OrderId:
-        self._require_connected()
+        with self._state_lock:
+            self._require_connected()
+            return self._submit_order_locked(request)
+
+    def _submit_order_locked(self, request: OrderRequest) -> OrderId:
         order_id = OrderId(value=f"paper-{uuid4().hex[:12]}")
         order = Order(
             order_id=order_id,
@@ -109,36 +115,41 @@ class PaperBroker:
         return order_id
 
     def cancel_order(self, order_id: OrderId) -> Order:
-        self._require_connected()
-        order = self._get_order(order_id)
-        # The frozen state machine raises OrderRejectedError on FILLED/CANCELLED/
-        # REJECTED (no legal transition out of a terminal status).
-        cancelled = order.transition_to(OrderStatus.CANCELLED)
-        self._orders[order_id.value] = cancelled
-        return cancelled
+        with self._state_lock:
+            self._require_connected()
+            order = self._get_order(order_id)
+            # The frozen state machine raises OrderRejectedError on FILLED/
+            # CANCELLED/REJECTED (no legal transition out of a terminal status).
+            cancelled = order.transition_to(OrderStatus.CANCELLED)
+            self._orders[order_id.value] = cancelled
+            return cancelled
 
     def modify_order(self, order_id: OrderId, request: OrderRequest) -> Order:
-        self._require_connected()
-        order = self._get_order(order_id)
-        if order.status in (OrderStatus.FILLED, OrderStatus.CANCELLED, OrderStatus.REJECTED):
-            raise OrderRejectedError(f"cannot modify order in {order.status.value} status")
-        modified = replace(
-            order,
-            price=request.price,
-            quantity=request.quantity,
-            target_price=request.target_price,
-            stop_loss_price=request.stop_loss_price,
-            trailing_jump=request.trailing_jump,
-        )
-        self._orders[order_id.value] = modified
-        return modified
+        with self._state_lock:
+            self._require_connected()
+            order = self._get_order(order_id)
+            if order.status in (OrderStatus.FILLED, OrderStatus.CANCELLED, OrderStatus.REJECTED):
+                raise OrderRejectedError(f"cannot modify order in {order.status.value} status")
+            modified = replace(
+                order,
+                price=request.price,
+                quantity=request.quantity,
+                target_price=request.target_price,
+                stop_loss_price=request.stop_loss_price,
+                trailing_jump=request.trailing_jump,
+            )
+            self._orders[order_id.value] = modified
+            return modified
 
     def get_order(self, order_id: OrderId) -> Order:
-        return self._get_order(order_id)
+        with self._state_lock:
+            self._require_connected()
+            return self._get_order(order_id)
 
     def get_orderbook(self) -> list[Order]:
-        self._require_connected()
-        return list(self._orders.values())
+        with self._state_lock:
+            self._require_connected()
+            return list(self._orders.values())
 
     def _get_order(self, order_id: OrderId) -> Order:
         order = self._orders.get(order_id.value)
@@ -149,30 +160,33 @@ class PaperBroker:
     # -- portfolio ---------------------------------------------------------------
 
     def get_positions(self) -> list[Position]:
-        return self._cache.all_positions()
+        with self._state_lock:
+            return self._cache.all_positions()
 
     def get_holdings(self) -> list[Position]:
         # Paper has no overnight distinction — holdings == positions.
         return self.get_positions()
 
     def get_account(self) -> AccountSnapshot:
-        return AccountSnapshot(
-            account_id=AccountId(value="paper"),
-            balance=Money(amount=self._cash, currency=_CURRENCY),
-            margin=Money(amount=Decimal(0), currency=_CURRENCY),
-            equity=Money(amount=self._cash, currency=_CURRENCY),
-        )
-
-    def get_portfolio(self) -> PortfolioSnapshot:
-        return PortfolioSnapshot(
-            positions=self.get_positions(),
-            account=Account(
+        with self._state_lock:
+            return AccountSnapshot(
                 account_id=AccountId(value="paper"),
                 balance=Money(amount=self._cash, currency=_CURRENCY),
                 margin=Money(amount=Decimal(0), currency=_CURRENCY),
                 equity=Money(amount=self._cash, currency=_CURRENCY),
-            ),
-        )
+            )
+
+    def get_portfolio(self) -> PortfolioSnapshot:
+        with self._state_lock:
+            return PortfolioSnapshot(
+                positions=self._cache.all_positions(),
+                account=Account(
+                    account_id=AccountId(value="paper"),
+                    balance=Money(amount=self._cash, currency=_CURRENCY),
+                    margin=Money(amount=Decimal(0), currency=_CURRENCY),
+                    equity=Money(amount=self._cash, currency=_CURRENCY),
+                ),
+            )
 
     # -- market data ----------------------------------------------------------------
 
@@ -185,6 +199,17 @@ class PaperBroker:
         ask: Price | None = None,
     ) -> None:
         """Seed the tape for an instrument. ``ltp`` is used for MARKET fills."""
+        with self._state_lock:
+            self._set_quote_locked(instrument, ltp=ltp, bid=bid, ask=ask)
+
+    def _set_quote_locked(
+        self,
+        instrument: Instrument,
+        *,
+        ltp: Price | None,
+        bid: Price | None,
+        ask: Price | None,
+    ) -> None:
         if ltp is None and bid is not None and ask is not None:
             ltp = Price(value=(bid.value + ask.value) / Decimal(2))
         if ltp is None:
@@ -209,16 +234,19 @@ class PaperBroker:
                     self._fill_order(order)
 
     def get_quote(self, instrument: Instrument) -> Quote:
-        quote = self._quotes.get(str(instrument.instrument_id))
+        with self._state_lock:
+            quote = self._quotes.get(str(instrument.instrument_id))
         if quote is None:
             raise KeyError(f"no quote seeded for {instrument.instrument_id}")
         return quote
 
     def ltp(self, instrument: Instrument) -> Price:
-        return self.get_quote(instrument).ltp
+        with self._state_lock:
+            return self.get_quote(instrument).ltp
 
     def depth(self, instrument: Instrument) -> Depth:
-        quote = self._quotes.get(str(instrument.instrument_id))
+        with self._state_lock:
+            quote = self._quotes.get(str(instrument.instrument_id))
         if quote is None:
             return Depth(instrument=instrument, bids=(), asks=())
         bids = () if quote.bid is None else ((quote.bid, _DEPTH_SIZE),)
@@ -250,8 +278,9 @@ class PaperBroker:
         raise CapabilityNotSupportedError("paper broker does not support option chains")
 
     def search(self, query: str) -> list[Instrument]:
-        q = query.strip().upper()
-        return [i for i in self._instruments.values() if q in i.symbol.upper()]
+        with self._state_lock:
+            q = query.strip().upper()
+            return [i for i in self._instruments.values() if q in i.symbol.upper()]
 
     # -- instruments -----------------------------------------------------------------
 
@@ -313,6 +342,16 @@ class PaperBroker:
             self._cash += notional
         if self._project_positions:
             self._positions.apply(order)
+
+    @property
+    def owns_position_projection(self) -> bool:
+        """Whether this adapter applies filled orders to its own OMS cache."""
+        return self._project_positions
+
+    @property
+    def synchronous_fill(self) -> bool:
+        """Paper fills are deterministic; live adapters must not use read-after-write."""
+        return True
 
     @property
     def trading_cache(self) -> TradingCache:

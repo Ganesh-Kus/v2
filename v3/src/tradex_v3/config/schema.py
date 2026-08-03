@@ -52,6 +52,7 @@ class PersistenceConfig:
 class AppConfig:
     environment: str = "PAPER"
     live_enabled: bool = False
+    live_orders_enabled: bool = False
     broker: BrokerConfig = field(default_factory=BrokerConfig)
     risk: RiskConfig = field(default_factory=RiskConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
@@ -63,6 +64,7 @@ class AppConfig:
         allowed = {
             "environment",
             "live_enabled",
+            "live_orders_enabled",
             "broker",
             "risk",
             "logging",
@@ -80,6 +82,7 @@ class AppConfig:
         return cls(
             environment=str(data.get("environment", "PAPER")),
             live_enabled=bool(data.get("live_enabled", False)),
+            live_orders_enabled=bool(data.get("live_orders_enabled", False)),
             broker=broker,
             risk=risk,
             logging=logging_cfg,

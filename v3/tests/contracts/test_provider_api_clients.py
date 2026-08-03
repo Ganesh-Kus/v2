@@ -403,6 +403,165 @@ def test_upstox_client_normalizes_history_and_account() -> None:
     assert calls[1][1] == "https://api.upstox.com/v3/user/get-funds-and-margin"
 
 
+def test_upstox_client_quote_falls_back_to_symbol_keyed_row() -> None:
+    """LIVE Upstox keys market-quote by symbol form (``NSE_EQ:RELIANCE``); the
+    adapter must still resolve the row when the registered key is the ISIN form
+    (``NSE_EQ|INE002A01018``) and exactly one instrument is returned."""
+    instrument = Equity.of("NSE", "RELIANCE")
+    registry = InstrumentRegistry()
+    registry.register(instrument.instrument_id, {"key": "NSE_EQ|INE002A01018"})
+    http, calls = _http(
+        [
+            (
+                200,
+                {
+                    "data": {
+                        "NSE_EQ:RELIANCE": {
+                            "last_price": 201.5,
+                            "volume": 700,
+                            "depth": {
+                                "buy": [{"price": 201, "quantity": 20}],
+                                "sell": [{"price": 202, "quantity": 25}],
+                            },
+                        }
+                    }
+                },
+            )
+        ]
+    )
+    client = UpstoxApiClient(http=http, registry=registry, access_token="token")
+
+    quote = client.get_quote(instrument)
+
+    assert quote.ltp == Price(value=Decimal("201.5"))
+    assert quote.bid == Price(value=Decimal("201"))
+    assert quote.ask == Price(value=Decimal("202"))
+    assert quote.volume == 700
+    assert calls[0][1] == "https://api.upstox.com/v2/market-quote/quotes"
+
+
+def test_upstox_client_ltp_and_depth_fall_back_to_symbol_keyed_row() -> None:
+    """LTP and depth resolve the sole row when Upstox keys it by symbol form."""
+    instrument = Equity.of("NSE", "RELIANCE")
+    registry = InstrumentRegistry()
+    registry.register(instrument.instrument_id, {"key": "NSE_EQ|INE002A01018"})
+    http, calls = _http(
+        [
+            (
+                200,
+                {
+                    "data": {
+                        "NSE_EQ:RELIANCE": {
+                            "last_price": 201.5,
+                        }
+                    }
+                },
+            ),
+            (
+                200,
+                {
+                    "data": {
+                        "NSE_EQ:RELIANCE": {
+                            "last_price": 201.5,
+                            "depth": {
+                                "buy": [{"price": 201, "quantity": 20}],
+                                "sell": [{"price": 202, "quantity": 25}],
+                            },
+                        }
+                    }
+                },
+            ),
+        ]
+    )
+    client = UpstoxApiClient(http=http, registry=registry, access_token="token")
+
+    price = client.ltp(instrument)
+    depth = client.depth(instrument)
+
+    assert price == Price(value=Decimal("201.5"))
+    assert depth.bids[0][0] == Price(value=Decimal("201"))
+    assert depth.asks[0][0] == Price(value=Decimal("202"))
+
+
+def test_upstox_client_quote_keeps_isin_keyed_row_preferred() -> None:
+    """When the response already uses the registered ISIN key the adapter keeps
+    the exact-key row and does not let the single-entry fallback hijack it."""
+    instrument = Equity.of("NSE", "RELIANCE")
+    registry = InstrumentRegistry()
+    registry.register(instrument.instrument_id, {"key": "NSE_EQ|INE002A01018"})
+    http, calls = _http(
+        [
+            (
+                200,
+                {
+                    "data": {
+                        "NSE_EQ|INE002A01018": {
+                            "last_price": 301.5,
+                            "depth": {
+                                "buy": [{"price": 301, "quantity": 20}],
+                                "sell": [{"price": 302, "quantity": 25}],
+                            },
+                        }
+                    }
+                },
+            )
+        ]
+    )
+    client = UpstoxApiClient(http=http, registry=registry, access_token="token")
+
+    quote = client.get_quote(instrument)
+
+    assert quote.ltp == Price(value=Decimal("301.5"))
+    assert quote.bid == Price(value=Decimal("301"))
+
+
+def test_upstox_client_account_reads_live_available_to_trade() -> None:
+    """LIVE ``/user/get-funds-and-margin`` returns ``available_to_trade`` with
+    ``total``/``cash_available_to_trade``; the adapter must surface that as the
+    account balance instead of reading the legacy ``equity.available_margin``."""
+    instrument = Equity.of("NSE", "RELIANCE")
+    registry = InstrumentRegistry()
+    registry.register(instrument.instrument_id, {"key": "NSE_EQ|INE002A01018"})
+    http, calls = _http(
+        [
+            (
+                200,
+                {
+                    "data": {
+                        "available_to_trade": {
+                            "total": 75000,
+                            "cash_available_to_trade": 70000,
+                        },
+                        "unavailable_to_trade": {"cash": 5000},
+                    }
+                },
+            )
+        ]
+    )
+    client = UpstoxApiClient(http=http, registry=registry, access_token="token")
+
+    account = client.get_account()
+
+    assert isinstance(account, AccountSnapshot)
+    assert account.balance is not None
+    assert account.balance.amount == Decimal("75000")
+    assert calls[0][1] == "https://api.upstox.com/v3/user/get-funds-and-margin"
+
+
+def test_upstox_client_account_keeps_legacy_equity_margin() -> None:
+    """Sandbox/legacy funds payloads (``equity.available_margin``) keep working."""
+    instrument = Equity.of("NSE", "RELIANCE")
+    registry = InstrumentRegistry()
+    registry.register(instrument.instrument_id, {"key": "NSE_EQ|INE002A01018"})
+    http, calls = _http([(200, {"data": {"equity": {"available_margin": 50000}}})])
+    client = UpstoxApiClient(http=http, registry=registry, access_token="token")
+
+    account = client.get_account()
+
+    assert account.balance is not None
+    assert account.balance.amount == Decimal("50000")
+
+
 def test_upstox_facade_rejects_missing_expiry_before_connection() -> None:
     broker = UpstoxBroker()
 

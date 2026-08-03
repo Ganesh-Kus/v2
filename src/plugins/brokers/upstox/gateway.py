@@ -17,6 +17,7 @@ from plugins.brokers.common.transport import BaseTransport
 from plugins.brokers.upstox.auth import UpstoxTokenManager
 from plugins.brokers.upstox.config import UpstoxConfig
 from plugins.brokers.upstox.connection import UpstoxConnection
+from plugins.brokers.upstox.constants import UPSTOX_MAX_BATCH_SIZE
 from plugins.brokers.upstox.extensions import (
     UpstoxCommonExtensions,
     UpstoxDepth20Extension,
@@ -48,7 +49,7 @@ UPSTOX_CAPABILITIES = BrokerCapabilities(
     supports_future_chain=True,  # derived from the instrument master
     supports_news=True,  # GET /news
     supports_fundamentals=True,  # GET /fundamentals/{isin}/{statement}
-    max_batch_size=500,  # real API's multi-key cap (UDAPI100042/43)
+    max_batch_size=UPSTOX_MAX_BATCH_SIZE,  # real API's multi-key cap (UDAPI100042/43)
 )
 
 
@@ -448,12 +449,16 @@ class UpstoxGateway:
         self._require_live_orders()
         return self.connection.extras.cancel_payout(payout_id)
 
-    def get_pcr(self, instrument_key: str, expiry: str, date: str, *, bucket_interval: int = 1) -> dict[str, Any]:
+    def get_pcr(
+        self, instrument_key: str, expiry: str, date: str, *, bucket_interval: int = 1
+    ) -> dict[str, Any]:
         return self.connection.extras.get_pcr(
             instrument_key, expiry, date, bucket_interval=bucket_interval
         )
 
-    def get_max_pain(self, instrument_key: str, expiry: str, date: str, *, bucket_interval: int = 1) -> dict[str, Any]:
+    def get_max_pain(
+        self, instrument_key: str, expiry: str, date: str, *, bucket_interval: int = 1
+    ) -> dict[str, Any]:
         return self.connection.extras.get_max_pain(
             instrument_key, expiry, date, bucket_interval=bucket_interval
         )
@@ -461,21 +466,33 @@ class UpstoxGateway:
     def get_oi(self, instrument_key: str, expiry: str, date: str) -> dict[str, Any]:
         return self.connection.extras.get_oi(instrument_key, expiry, date)
 
-    def get_fii_flow(self, *, data_type: str = "NSE_FO|INDEX_FUTURES", interval: str = "1D") -> dict[str, Any]:
+    def get_fii_flow(
+        self, *, data_type: str = "NSE_FO|INDEX_FUTURES", interval: str = "1D"
+    ) -> dict[str, Any]:
         return self.connection.extras.get_fii_flow(data_type=data_type, interval=interval)
 
     def get_dii_flow(self, *, interval: str = "1D") -> dict[str, Any]:
         return self.connection.extras.get_dii_flow(interval=interval)
 
     def get_smartlist_futures(
-        self, *, asset_type: str = "INDEX", category: str = "TOP_TRADED", page_number: int = 1, page_size: int = 20
+        self,
+        *,
+        asset_type: str = "INDEX",
+        category: str = "TOP_TRADED",
+        page_number: int = 1,
+        page_size: int = 20,
     ) -> dict[str, Any]:
         return self.connection.extras.get_smartlist_futures(
             asset_type=asset_type, category=category, page_number=page_number, page_size=page_size
         )
 
     def get_smartlist_options(
-        self, *, asset_type: str = "INDEX", category: str = "TOP_TRADED", page_number: int = 1, page_size: int = 20
+        self,
+        *,
+        asset_type: str = "INDEX",
+        category: str = "TOP_TRADED",
+        page_number: int = 1,
+        page_size: int = 20,
     ) -> dict[str, Any]:
         return self.connection.extras.get_smartlist_options(
             asset_type=asset_type, category=category, page_number=page_number, page_size=page_size

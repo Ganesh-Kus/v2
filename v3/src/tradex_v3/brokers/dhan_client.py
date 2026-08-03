@@ -19,6 +19,7 @@ from tradex_v3.brokers.provider_common import (
     as_price,
     first_mapping,
     instrument_from_id,
+    is_token_rejection_response,
     parse_date,
     parse_timestamp,
     provider_key,
@@ -40,6 +41,7 @@ from tradex_v3.domain.market import OHLC, Candle, Depth, HistoricalSeries, Quote
 from tradex_v3.domain.options import Expiry, OptionChain, OptionPair
 from tradex_v3.domain.value_objects import AccountId, Money, OrderId, Price, Quantity
 from tradex_v3.infra.provider_client import ProviderHttpClient
+from tradex_v3.infra.rate_limit import bucket_for_path, limiter_for_provider
 from tradex_v3.infra.token_lifecycle import TokenLifecyclePort
 
 
@@ -73,7 +75,15 @@ class DhanApiClient:
     ) -> DhanApiClient:
         """Build a client around an injected fetch and optional token manager."""
         if token_manager is not None:
-            token_provider = token_manager.current
+            # Proactive: ensure a durable token exists (minting on demand when
+            # missing/expired) before every request; 401 refresh stays 401-once.
+            token_provider = token_manager.ensure_token
+
+            def auth_headers(token: str | None) -> dict[str, str]:
+                return {
+                    "access-token": token or "",
+                    "client-id": client_id,
+                }
 
             def on_auth_failure(rejected: str) -> None:
                 token_manager.ensure_token(rejected_token=rejected)
@@ -84,10 +94,22 @@ class DhanApiClient:
                 return access_token or ""
 
             on_auth_failure = None
+
+            def auth_headers(token: str | None) -> dict[str, str]:
+                return {
+                    "access-token": token or "",
+                    "client-id": client_id,
+                }
+
+        http_options = dict(http_options)
+        rate_limiter = http_options.pop("rate_limiter", None)
         http = ProviderHttpClient(
             fetch=fetch,
             token_provider=token_provider,
             on_auth_failure=on_auth_failure,
+            auth_headers=auth_headers,
+            token_rejection=is_token_rejection_response,
+            rate_limiter=rate_limiter or limiter_for_provider("dhan"),
             **http_options,
         )
         return cls(
@@ -97,11 +119,35 @@ class DhanApiClient:
             base_url=base_url,
         )
 
+    def invalidate_read_cache(self) -> None:
+        """Drop cached read responses so a verification probe hits the wire."""
+        self._http.invalidate_cache()
+
+    def _invalidate_after_write(self) -> None:
+        self._http.invalidate_cache()
+
     def _url(self, path: str) -> str:
         return f"{self._base_url}{path}" if self._base_url else path
 
-    def _request(self, method: str, path: str, operation: str, **kwargs: Any) -> object:
-        status, body = self._http.request(method, self._url(path), **kwargs)
+    def _request(
+        self,
+        method: str,
+        path: str,
+        operation: str,
+        *,
+        cache_read: bool = False,
+        safe_auth_retry: bool = False,
+        **kwargs: Any,
+    ) -> object:
+        url = self._url(path)
+        status, body = self._http.request(
+            method,
+            url,
+            category=bucket_for_path(url, method),
+            cache_read=cache_read,
+            safe_auth_retry=safe_auth_retry,
+            **kwargs,
+        )
         return require_success(status, body, operation)
 
     @staticmethod
@@ -159,11 +205,13 @@ class DhanApiClient:
         raw = row.get("orderId", row.get("order_id"))
         if raw is None:
             raise ValueError("Dhan order response missing orderId")
+        self._invalidate_after_write()
         return OrderId(value=str(raw))
 
     def cancel_order(self, order_id: OrderId) -> Order:
         body = self._request("DELETE", f"/orders/{order_id.value}", "Dhan order cancellation")
         row = first_mapping(unwrap_data(body))
+        self._invalidate_after_write()
         if not self._has_order_identity(row):
             return self.get_order(order_id)
         return self._order_from_row(row, fallback_id=order_id)
@@ -176,6 +224,7 @@ class DhanApiClient:
             json=self._order_payload(request),
         )
         row = first_mapping(unwrap_data(body))
+        self._invalidate_after_write()
         if not self._has_order_identity(row):
             return self.get_order(order_id)
         return self._order_from_row(row, fallback_id=order_id)
@@ -194,11 +243,14 @@ class DhanApiClient:
         return OrderType(native)
 
     def get_order(self, order_id: OrderId) -> Order:
-        body = self._request("GET", f"/orders/{order_id.value}", "Dhan order lookup")
+        # Order state is mutable and must never be served from the read cache.
+        body = self._request(
+            "GET", f"/orders/{order_id.value}", "Dhan order lookup", cache_read=False
+        )
         return self._order_from_row(first_mapping(unwrap_data(body)), fallback_id=order_id)
 
     def get_orderbook(self) -> list[Order]:
-        body = self._request("GET", "/orders", "Dhan order book")
+        body = self._request("GET", "/orders", "Dhan order book", cache_read=False)
         rows = unwrap_data(body)
         if not isinstance(rows, list):
             return []
@@ -264,10 +316,12 @@ class DhanApiClient:
             "POST",
             "/optionchain/expirylist",
             "Dhan option expiry list",
+            safe_auth_retry=True,
             json={
                 "UnderlyingScrip": numeric_key,
                 "UnderlyingSeg": self._segment(underlying),
             },
+            cache_read=True,
         )
         expiry_data = unwrap_data(expiry_body)
         if isinstance(expiry_data, dict):
@@ -295,11 +349,13 @@ class DhanApiClient:
                 "POST",
                 "/optionchain",
                 "Dhan option chain",
+                safe_auth_retry=True,
                 json={
                     "UnderlyingScrip": numeric_key,
                     "UnderlyingSeg": self._segment(underlying),
                     "Expiry": str(raw_expiry),
                 },
+                cache_read=True,
             )
             data = unwrap_data(chain_body)
             if not isinstance(data, dict):
@@ -386,6 +442,7 @@ class DhanApiClient:
             "Dhan super order placement",
             json=payload,
         )
+        self._invalidate_after_write()
         return self._response_order_id(body, "Dhan")
 
     def submit_forever_order(self, request: OrderRequest) -> OrderId:
@@ -407,6 +464,7 @@ class DhanApiClient:
             "Dhan forever order placement",
             json=payload,
         )
+        self._invalidate_after_write()
         return self._response_order_id(body, "Dhan")
 
     def submit_slice_order(
@@ -432,7 +490,9 @@ class DhanApiClient:
         row = first_mapping(unwrap_data(body))
         raw_ids = row.get("orderIds", row.get("order_ids"))
         if isinstance(raw_ids, list):
+            self._invalidate_after_write()
             return [OrderId(value=str(value)) for value in raw_ids]
+        self._invalidate_after_write()
         return [self._response_order_id(body, "Dhan")]
 
     def submit_edis(self, request: OrderRequest) -> OrderId:
@@ -447,14 +507,15 @@ class DhanApiClient:
                 "exchange": request.instrument.exchange.value,
             },
         )
+        self._invalidate_after_write()
         return self._response_order_id(body, "Dhan eDIS")
 
     def get_positions(self) -> list[Position]:
-        body = self._request("GET", "/positions", "Dhan positions")
+        body = self._request("GET", "/positions", "Dhan positions", cache_read=True)
         return self._positions(unwrap_data(body))
 
     def get_holdings(self) -> list[Position]:
-        body = self._request("GET", "/holdings", "Dhan holdings")
+        body = self._request("GET", "/holdings", "Dhan holdings", cache_read=True)
         return self._positions(unwrap_data(body))
 
     def _positions(self, rows: object) -> list[Position]:
@@ -485,7 +546,7 @@ class DhanApiClient:
         return out
 
     def get_account(self) -> AccountSnapshot:
-        body = self._request("GET", "/fundlimit", "Dhan funds")
+        body = self._request("GET", "/fundlimit", "Dhan funds", cache_read=True)
         row = first_mapping(unwrap_data(body))
         amount = as_decimal(
             row.get("availabelBalance", row.get("availableBalance", row.get("sodLimit")))
@@ -515,7 +576,14 @@ class DhanApiClient:
         payload = {
             self._segment(instrument): [int(provider_key(self._registry, instrument.instrument_id))]
         }
-        body = self._request("POST", "/marketfeed/quote", "Dhan quote", json=payload)
+        body = self._request(
+            "POST",
+            "/marketfeed/quote",
+            "Dhan quote",
+            json=payload,
+            cache_read=True,
+            safe_auth_retry=True,
+        )
         raw = unwrap_data(body)
         segment = raw.get(self._segment(instrument), {}) if isinstance(raw, dict) else {}
         row = (
@@ -550,7 +618,14 @@ class DhanApiClient:
         payload = {
             self._segment(instrument): [int(provider_key(self._registry, instrument.instrument_id))]
         }
-        body = self._request("POST", "/marketfeed/ltp", "Dhan LTP", json=payload)
+        body = self._request(
+            "POST",
+            "/marketfeed/ltp",
+            "Dhan LTP",
+            json=payload,
+            cache_read=True,
+            safe_auth_retry=True,
+        )
         raw = unwrap_data(body)
         segment = raw.get(self._segment(instrument), {}) if isinstance(raw, dict) else {}
         row = (
@@ -568,7 +643,14 @@ class DhanApiClient:
         payload = {
             self._segment(instrument): [int(provider_key(self._registry, instrument.instrument_id))]
         }
-        body = self._request("POST", "/marketfeed/quote", "Dhan depth", json=payload)
+        body = self._request(
+            "POST",
+            "/marketfeed/quote",
+            "Dhan depth",
+            json=payload,
+            cache_read=True,
+            safe_auth_retry=True,
+        )
         raw = unwrap_data(body)
         segment = raw.get(self._segment(instrument), {}) if isinstance(raw, dict) else {}
         row = (
@@ -609,7 +691,14 @@ class DhanApiClient:
             "fromDate": start.strftime("%Y-%m-%d"),
             "toDate": end.strftime("%Y-%m-%d"),
         }
-        body = self._request("POST", path, "Dhan history", json=params)
+        body = self._request(
+            "POST",
+            path,
+            "Dhan history",
+            json=params,
+            cache_read=True,
+            safe_auth_retry=True,
+        )
         raw = unwrap_data(body)
         if not isinstance(raw, dict):
             raw = {}

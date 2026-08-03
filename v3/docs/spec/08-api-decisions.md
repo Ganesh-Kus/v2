@@ -485,7 +485,8 @@ Each decision is recorded as:
   - ``interface.api.HealthApp`` — minimal stdlib HTTP health server:
     ``request(method, path) -> (status, bytes)`` with ``/health/live`` (always
     200) and ``/health/ready`` (aggregate health; 503 when not ready) plus
-    ``serve_forever(host, port)`` via ``http.server``.
+    ``serve_forever(host, port)`` and ``shutdown()`` via ``http.server``;
+    shutdown is idempotent when no server is running.
   - ``interface.tui`` — ``diagnose(runtime) -> dict[str, object]`` connectivity
     probe (broker connected, session state, order/position counts) and a
     minimal ``render_status(runtime) -> str`` console summary.

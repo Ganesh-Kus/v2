@@ -126,6 +126,14 @@ src/runtime/*.sqlite
 src/runtime/*.sqlite-shm
 src/runtime/*.sqlite-wal
 
+# v3 runtime state (durable tokens + TOTP cooldown — never commit live tokens)
+v3/runtime/*.json
+v3/runtime/*.lock
+v3/runtime/*.log
+v3/runtime/*.sqlite
+v3/runtime/*.sqlite-shm
+v3/runtime/*.sqlite-wal
+
 # Canonical token storage (migration target for src/brokers/runtime/ token files)
 ~/.tradex/tokens/
 .hypothesis/

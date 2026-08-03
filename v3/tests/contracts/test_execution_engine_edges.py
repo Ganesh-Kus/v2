@@ -27,12 +27,13 @@ from tradex_v3.domain import (
     Quantity,
     TimeInForce,
 )
-from tradex_v3.domain.errors import OrderRejectedError
+from tradex_v3.domain.errors import OrderRejectedError, OrderSubmissionUnknownError
 from tradex_v3.execution.engine import (
     ExecutionEngine,
     MemoryIdempotencyGuard,
     RiskCheckResult,
 )
+from tradex_v3.execution.fill_sources import BrokerFillSource
 from tradex_v3.execution.reconciliation import DriftSeverity
 from tradex_v3.execution.trading_cache import TradingCache
 
@@ -88,7 +89,9 @@ class _AckFillSource:
 
 
 class _FailingFillSource:
-    """Fails once, then succeeds — proves release() unblocks the retry."""
+    """Pre-boundary failure: release() should allow a safe retry."""
+
+    submission_boundary_crossed = False
 
     def __init__(self) -> None:
         self.calls = 0
@@ -186,17 +189,39 @@ def test_reconcile_combines_orders_and_positions() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_idempotency_release_on_fill_failure_allows_retry() -> None:
+def test_pre_boundary_fill_failure_releases_for_retry() -> None:
     fill = _FailingFillSource()
     engine = ExecutionEngine(fill_source=fill)
     corr = CorrelationId(value="00000000-0000-0000-0000-0000000000aa")
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match="venue down"):
         engine.submit(_request(correlation_id=corr))
-    # Reservation was released; the retry is not short-circuited as a duplicate
-    # and reaches the fill source again (and succeeds).
     receipt = engine.submit(_request(correlation_id=corr))
     assert fill.calls == 2
     assert receipt.status is OrderStatus.FILLED
+
+
+def test_live_boundary_failure_is_unknown_and_not_retryable() -> None:
+    class _FailingBroker:
+        def submit_order(self, request: OrderRequest) -> OrderId:
+            raise RuntimeError("transport failed after send")
+
+        def cancel_order(self, order_id: OrderId) -> None:
+            pass
+
+    engine = ExecutionEngine(fill_source=BrokerFillSource(_FailingBroker()))
+    corr = CorrelationId(value="00000000-0000-0000-0000-0000000000ab")
+    with pytest.raises(OrderSubmissionUnknownError, match="outcome is unknown"):
+        engine.submit(_request(correlation_id=corr))
+    with pytest.raises(RuntimeError, match="already reserved"):
+        engine.submit(_request(correlation_id=corr))
+
+
+def test_memory_guard_rejects_duplicate_reservation() -> None:
+    guard = MemoryIdempotencyGuard()
+    corr = CorrelationId(value="reserved-1")
+    assert guard.check_and_reserve(corr) is None
+    with pytest.raises(RuntimeError, match="already reserved"):
+        guard.check_and_reserve(corr)
 
 
 def test_memory_guard_release_clears_reservation() -> None:

@@ -28,6 +28,12 @@ from plugins.brokers.dhan.adapters import (
 )
 from plugins.brokers.dhan.auth import DhanTokenManager
 from plugins.brokers.dhan.config import DhanConfig
+from plugins.brokers.dhan.constants import (
+    DHAN_DEPTH_20_LEVELS,
+    DHAN_DEPTH_20_MAX_INSTRUMENTS,
+    DHAN_DEPTH_200_LEVELS,
+    DHAN_DEPTH_200_MAX_INSTRUMENTS,
+)
 from plugins.brokers.dhan.wire import DhanWire
 
 
@@ -92,9 +98,9 @@ class DhanConnection(ConnectionLiveness):
         self.depth_20 = DhanDepthFeedAdapter(
             wire=self.wire,
             endpoint=self.config.depth_20_url,
-            total_slots=20,
+            total_slots=DHAN_DEPTH_20_LEVELS,
             header_carries_security_id=True,
-            max_instruments=50,
+            max_instruments=DHAN_DEPTH_20_MAX_INSTRUMENTS,
             token_provider=self._tokens.ensure_token,
             client_id=self.config.client_id,
             ws_factory=ws_factory,
@@ -102,9 +108,9 @@ class DhanConnection(ConnectionLiveness):
         self.depth_200 = DhanDepthFeedAdapter(
             wire=self.wire,
             endpoint=self.config.depth_200_url,
-            total_slots=200,
+            total_slots=DHAN_DEPTH_200_LEVELS,
             header_carries_security_id=False,
-            max_instruments=1,
+            max_instruments=DHAN_DEPTH_200_MAX_INSTRUMENTS,
             token_provider=self._tokens.ensure_token,
             client_id=self.config.client_id,
             ws_factory=ws_factory,
@@ -138,7 +144,14 @@ class DhanConnection(ConnectionLiveness):
                 self.portfolio.get_funds()
             except Exception as exc:
                 msg = str(exc)
-                if "401" in msg or "400" in msg or "DH-901" in msg or "DH-906" in msg or "Invalid_Authentication" in msg or "Invalid Token" in msg:
+                if (
+                    "401" in msg
+                    or "400" in msg
+                    or "DH-901" in msg
+                    or "DH-906" in msg
+                    or "Invalid_Authentication" in msg
+                    or "Invalid Token" in msg
+                ):
                     if not self.config.has_totp:
                         raise
                     try:

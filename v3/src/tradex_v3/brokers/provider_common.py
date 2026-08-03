@@ -6,7 +6,7 @@ modules own endpoint paths and native field names.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
@@ -21,6 +21,90 @@ from tradex_v3.domain.errors import (
 )
 from tradex_v3.domain.instruments import Equity, Future, Index, Instrument, Option
 from tradex_v3.domain.value_objects import InstrumentId, Price
+from tradex_v3.infra.token_lifecycle import TokenLifecyclePort
+
+# Business rejection codes/messages that mean the durable token is invalid
+# (not a malformed request). Matched case-insensitively inside a provider body
+# or an exception message; status-based markers ("401"/"403"/"400") are only
+# used by :func:`is_token_rejection_error` (mirrors v2 authenticate()).
+_TOKEN_REJECTION_MARKERS = (
+    "dh-901",
+    "dh-906",
+    "invalid_authentication",
+    "invalid token",
+    "invalid_token",
+    "unauthorized",
+    "udapi100050",
+    "authentication failed",
+)
+
+
+def _has_token_rejection_marker(text: str) -> bool:
+    lowered = text.lower()
+    return any(marker in lowered for marker in _TOKEN_REJECTION_MARKERS)
+
+
+def is_token_rejection_response(status: int, body: object) -> bool:
+    """Classify provider token rejection before domain normalization."""
+    if status in {401, 403}:
+        return True
+    return status == 400 and _has_token_rejection_marker(str(body))
+
+
+def is_token_rejection_error(exc: Exception) -> bool:
+    """True when an adapter exception signals the broker rejected the token (G5).
+
+    Mirrors v2 ``authenticate()`` classification: auth-status messages (401,
+    403, and a funds 400) and business rejection codes (DH-901/DH-906, Invalid
+    Token, Invalid_Authentication, UDAPI100050, Unauthorized). Non-token errors
+    (404/5xx, Cloudflare 1010 WAF blocks, circuit-open, 429 rate limits) return
+    False so callers re-raise WITHOUT minting.
+
+    Status matching uses the ``failed with HTTP {status}`` phrase from
+    :func:`require_success` (not bare digits) so an unrelated numeric substring
+    (e.g. an instrument key ``40012``) cannot false-positive.
+    """
+    lowered = str(exc).lower()
+    if any(phrase in lowered for phrase in ("http 401", "http 403", "http 400")):
+        return True
+    return _has_token_rejection_marker(lowered)
+
+
+def verify_auth_connection(
+    *,
+    token_manager: TokenLifecyclePort | None,
+    current_token: str,
+    probe: Callable[[], object],
+) -> bool:
+    """Auth-verification probe (G5): refresh once on token rejection.
+
+    Runs ``probe()`` (the funds read). On a token-rejection signal it mints a
+    new durable generation exactly once via ``ensure_token(rejected_token=...)``
+    and retries the probe once. Non-token failures re-raise untouched; a refresh
+    failure (e.g. TOTP cooldown) propagates chained to the original rejection.
+    Returns True only when the probe succeeds (first try or after refresh).
+    The generation gate applies: when the rejected token is stale (a transport
+    401-heal already replaced it), the refresh reuses the newer durable token
+    instead of minting — exactly one new generation per probe at most.
+    """
+    try:
+        probe()
+        return True
+    except Exception as exc:  # noqa: BLE001 — classification is by message/type
+        if token_manager is None or not is_token_rejection_error(exc):
+            raise
+        # The broker rejected the durable token (401/403/DH-906/Invalid Token...).
+        # ``current_token`` may be empty only when the caller supplied none (the
+        # brokers always pre-materialize, so a plain mint here is defensive).
+        try:
+            if current_token:
+                token_manager.ensure_token(rejected_token=current_token)
+            else:
+                token_manager.ensure_token()
+            probe()
+            return True
+        except Exception as refresh_exc:  # noqa: BLE001 — surface the refresh failure
+            raise refresh_exc from exc
 
 
 def provider_key(registry: InstrumentRegistry, instrument_id: InstrumentId) -> str:
@@ -73,6 +157,12 @@ def require_success(status: int, body: object, operation: str) -> object:
         raise AuthenticationError(message)
     if status == 429:
         raise RateLimitError(message)
+    if _has_token_rejection_marker(str(body)):
+        # Business rejection codes (DH-901/DH-906, Invalid Token, ...) mean the
+        # durable token is invalid — surface as an auth failure (wins over order
+        # classification) so callers refresh and retry instead of treating a
+        # token problem as a permanent order rejection (G5).
+        raise AuthenticationError(message)
     order_operation = operation.lower()
     if 400 <= status < 500 and any(
         action in order_operation for action in ("placement", "cancellation", "modification")
@@ -129,10 +219,13 @@ __all__ = [
     "as_price",
     "first_mapping",
     "instrument_from_id",
+    "is_token_rejection_error",
+    "is_token_rejection_response",
     "parse_date",
     "parse_timestamp",
     "provider_key",
     "require_success",
     "resolve_instrument",
     "unwrap_data",
+    "verify_auth_connection",
 ]

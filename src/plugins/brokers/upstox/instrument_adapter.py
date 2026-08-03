@@ -15,6 +15,7 @@ from decimal import Decimal
 
 from domain.enums import InstrumentType, OptionType
 from domain.value_objects import InstrumentId
+from plugins.brokers.upstox.constants import UPSTOX_ORDER_SEGMENT_BY_EXCHANGE
 
 
 def to_instrument_id(
@@ -61,16 +62,20 @@ def to_upstox_symbol(iid: InstrumentId) -> str:
     expiry_str = iid.expiry.strftime("%d %b %y").upper()
     if iid.right == "FUT":
         return f"{iid.underlying} FUT {expiry_str}"
-    strike_str = str(int(iid.strike)) if iid.strike == iid.strike.to_integral_value() else str(iid.strike)
+    strike_str = (
+        str(int(iid.strike)) if iid.strike == iid.strike.to_integral_value() else str(iid.strike)
+    )
     return f"{iid.underlying} {strike_str} {iid.right} {expiry_str}"
-
-
-_EXCH_TO_SEGMENT = {"NSE": "NSE_EQ", "BSE": "BSE_EQ", "NFO": "NSE_FO", "BFO": "BSE_FO", "MCX": "MCX_FUT"}
 
 
 def from_instrument_id(iid: InstrumentId) -> dict:
     """Canonical InstrumentId -> Upstox order/history API parameter dict."""
-    result: dict = {"symbol": iid.underlying, "exchange_segment": _EXCH_TO_SEGMENT.get(iid.exchange, "NSE_EQ")}
+    result: dict = {
+        "symbol": iid.underlying,
+        "exchange_segment": UPSTOX_ORDER_SEGMENT_BY_EXCHANGE.get(
+            iid.exchange, UPSTOX_ORDER_SEGMENT_BY_EXCHANGE["NSE"]
+        ),
+    }
     if iid.expiry:
         result["expiry"] = iid.expiry.strftime("%Y-%m-%d")
     if iid.strike is not None:

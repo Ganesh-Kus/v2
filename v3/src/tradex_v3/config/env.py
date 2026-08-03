@@ -17,6 +17,7 @@ from tradex_v3.config.schema import (
 _ALLOWLIST = {
     "ENVIRONMENT": "environment",
     "LIVE_ENABLED": "live_enabled",
+    "LIVE_ORDERS_ENABLED": "live_orders_enabled",
     "BROKER_NAME": "broker_name",
     "BROKER_ENVIRONMENT": "broker_environment",
     "RISK_KILL_SWITCH_DEFAULT": "risk_kill_switch_default",
@@ -41,6 +42,9 @@ def from_env(prefix: str = "TRADEX_") -> AppConfig:
     return AppConfig(
         environment=values.get("environment", "PAPER"),
         live_enabled=_parse_bool(values["live_enabled"]) if "live_enabled" in values else False,
+        live_orders_enabled=(
+            _parse_bool(values["live_orders_enabled"]) if "live_orders_enabled" in values else False
+        ),
         broker=BrokerConfig(
             name=values.get("broker_name", "paper"),
             environment=values.get("broker_environment", "PAPER"),

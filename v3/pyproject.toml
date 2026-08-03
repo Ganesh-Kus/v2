@@ -4,10 +4,24 @@ version = "0.1.0"
 description = "TradeXV2 v3 clean-room SDK"
 requires-python = ">=3.12"
 
+[project.scripts]
+# Read-only live connectivity check (G6): prints BLOCKED + remaining seconds
+# on a TOTP cooldown. Equivalent: python -m tradex_v3.interface.check_connection
+tradex-check-connection = "tradex_v3.interface.check_connection:main"
+
+[project.optional-dependencies]
+# Browser-impersonating HTTP client. api.upstox.com bans plain urllib with
+# Cloudflare error 1010, so live Upstox connections need this installed;
+# runtime/live.py falls back to stdlib urllib when it is absent.
+live = ["curl-cffi>=0.7"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
 addopts = "-q"
+markers = [
+    "live: credentialed live smoke tests; skipped unless TRADEX_LIVE_SMOKE=1 and sandbox credentials are present",
+]
 
 [tool.ruff]
 line-length = 100

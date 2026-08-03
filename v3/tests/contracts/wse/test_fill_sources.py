@@ -129,7 +129,7 @@ def test_broker_source_never_invents_filled() -> None:
     source = BrokerFillSource(adapter=adapter)
     order = source.submit(_request())
     assert order.status is OrderStatus.ACK  # ack only, no invented FILLED
-    assert order.price.value == 100
+    assert order.price is None  # live ACK does not imply an execution price
 
 
 class _AckOnlyAdapter:

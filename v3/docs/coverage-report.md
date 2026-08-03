@@ -23,11 +23,11 @@ Measured against the current v3 tree with the full suite passing:
 
 | Metric | Covered | Total | Coverage |
 |---|---:|---:|---:|
-| Statements (lines) | 4,051 | 4,485 | **90%** |
-| Branches | 792 | 1,032 | **77%** |
+| Statements (lines) | 4,081 | 4,524 | **90%** |
+| Branches | 799 | 1,042 | **77%** |
 | Combined coverage.py rate | — | — | **88%** |
 
-The coverage.py JSON report records 434 missed lines, 154 partial branches, and 240
+The coverage.py JSON report records 443 missed lines, 157 partial branches, and 243
 uncovered branch arcs. The combined rate is coverage.py's default combined line/branch
 rate; statement and branch rates are shown separately above.
 
@@ -41,20 +41,20 @@ rate; statement and branch rates are shown separately above.
 | config | 91 | 2 | 98% | 18 | 1 | 94% |
 | datalake | 128 | 5 | 96% | 34 | 5 | 85% |
 | domain | 765 | 19 | 98% | 142 | 8 | 94% |
-| execution | 604 | 24 | 96% | 152 | 17 | 89% |
+| execution | 611 | 24 | 96% | 154 | 17 | 89% |
 | infra | 564 | 26 | 95% | 110 | 13 | 88% |
-| interface | 134 | 5 | 96% | 24 | 2 | 92% |
+| interface | 166 | 14 | 92% | 32 | 5 | 84% |
 | replay | 70 | 1 | 99% | 14 | 3 | 79% |
 | runtime | 225 | 16 | 93% | 56 | 10 | 82% |
 | sdk | 234 | 12 | 95% | 36 | 11 | 69% |
 | strategy | 129 | 8 | 94% | 28 | 2 | 93% |
 | root (`tradex_v3/__init__.py`) | 4 | 0 | 100% | 0 | 0 | 100% |
-| **TOTAL** | **4,485** | **434** | **90%** | **1,032** | **240** | **77%** |
+| **TOTAL** | **4,524** | **443** | **90%** | **1,042** | **243** | **77%** |
 
 ## Coverage interpretation
 
 The v3 contract and parity suites are green, but coverage is not uniform across the
-implementation. The lower aggregate rate is primarily caused by the provider client
+implementation. The lower aggregate rate is primarily caused by the provider client and runtime
 surface added after the earlier 95% snapshot; it is not evidence that the domain and
 execution contracts regressed. Coverage is a quality signal, not a feature-parity claim.
 

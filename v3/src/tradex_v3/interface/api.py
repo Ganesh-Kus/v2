@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 
@@ -16,6 +17,10 @@ class HealthApp:
         from tradex_v3.runtime.health import AggregateHealthCheck, ClockHealthCheck
 
         self._aggregate = aggregate or AggregateHealthCheck([ClockHealthCheck(_SystemClock())])
+        self._server: HTTPServer | None = None
+        self._server_lock = threading.RLock()
+        self._starting = False
+        self._shutdown_requested = False
 
     def request(self, method: str, path: str) -> tuple[int, bytes]:
         if method.upper() != "GET":
@@ -44,11 +49,39 @@ class HealthApp:
             def log_message(self, *args: object) -> None:
                 pass
 
-        server = HTTPServer((host, port), _Handler)
+        with self._server_lock:
+            self._starting = True
+        try:
+            server = HTTPServer((host, port), _Handler)
+        except Exception:
+            with self._server_lock:
+                self._starting = False
+                self._shutdown_requested = False
+            raise
+        with self._server_lock:
+            self._starting = False
+            if self._shutdown_requested:
+                self._shutdown_requested = False
+                server.server_close()
+                return
+            self._server = server
         try:
             server.serve_forever()
         finally:
-            server.server_close()  # pragma: no cover (daemon test never unblocks)
+            with self._server_lock:
+                if self._server is server:
+                    self._server = None
+            server.server_close()
+
+    def shutdown(self) -> None:
+        """Stop a running server; safe to call before or during startup."""
+        with self._server_lock:
+            server = self._server
+            if server is None:
+                if self._starting:
+                    self._shutdown_requested = True
+                return
+        server.shutdown()
 
 
 class _SystemClock:
